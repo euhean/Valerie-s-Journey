@@ -20,8 +20,14 @@ public class TimeManager : BaseManager
     public AudioClip beatSound;
     [Range(0f, 1f)]
     public float beatVolume = 0.5f;
-    
-    private AudioSource audioSource;
+
+    // Delay between StartRuntime and beat 0, so the first click can be scheduled in time.
+    private const double StartLeadInSeconds = 0.5;
+
+    // Two sources take turns: the next click is scheduled on one while the other may still be
+    // playing, so scheduling never cuts a click short (the pattern from Unity's PlayScheduled docs).
+    private readonly AudioSource[] clickSources = new AudioSource[2];
+    private int nextClickSource = 0;
 
     // Timing state. The beat grid is: lastBeatDSP (beat lastBeatIndex) and nextBeatDSP (the one after).
     private Coroutine metronomeCoroutine;
@@ -39,13 +45,11 @@ public class TimeManager : BaseManager
     {
         base.Configure(gm);
         
-        // Set up AudioSource for beat sounds
-        audioSource = GetComponent<AudioSource>();
-        if (audioSource == null)
+        for (int i = 0; i < clickSources.Length; i++)
         {
-            audioSource = gameObject.AddComponent<AudioSource>();
-            audioSource.playOnAwake = false;
-            audioSource.volume = beatVolume;
+            clickSources[i] = gameObject.AddComponent<AudioSource>();
+            clickSources[i].playOnAwake = false;
+            clickSources[i].volume = beatVolume;
         }
         // BeatConfig might already be assigned by GameManager.AutoConfigureScene
         if (beatConfig == null)
@@ -77,6 +81,7 @@ public class TimeManager : BaseManager
         if (metronomeCoroutine == null) return;
         StopCoroutine(metronomeCoroutine);
         metronomeCoroutine = null;
+        foreach (var source in clickSources) source.Stop(); // cancels the click already scheduled
         DebugHelper.LogManager("[TimeManager] Runtime stopped.");
     }
 
@@ -93,25 +98,39 @@ public class TimeManager : BaseManager
     private IEnumerator MetronomeLoop()
     {
         lastBeatIndex = -1;
-        nextBeatDSP = AudioSettings.dspTime + SecondsPerBeat * 0.1; // small lead-in before beat 0
+        nextBeatDSP = AudioSettings.dspTime + StartLeadInSeconds;
+        ScheduleClick(nextBeatDSP);
 
         while (true)
         {
             // Fires every beat that is due, so a frame hitch never drops or shifts a beat.
+            bool beatFired = false;
             while (AudioSettings.dspTime >= nextBeatDSP)
             {
                 lastBeatIndex++;
                 lastBeatDSP = nextBeatDSP;
                 nextBeatDSP += SecondsPerBeat;
-
-                if (beatSound != null && audioSource != null)
-                    audioSource.PlayOneShot(beatSound);
+                beatFired = true;
 
                 EventBus.Instance.Publish(new BeatTickEvent { beatIndex = lastBeatIndex, dspTime = lastBeatDSP });
             }
 
+            // The click for the next beat is handed to the audio system one beat early, so it
+            // plays on the exact sample instead of on the first frame after the beat.
+            if (beatFired) ScheduleClick(nextBeatDSP);
+
             yield return null;
         }
+    }
+
+    private void ScheduleClick(double dspTime)
+    {
+        if (beatSound == null) return; // the metronome runs silently without a click
+
+        AudioSource source = clickSources[nextClickSource];
+        source.clip = beatSound;
+        source.PlayScheduled(dspTime);
+        nextClickSource = (nextClickSource + 1) % clickSources.Length;
     }
     #endregion
 
