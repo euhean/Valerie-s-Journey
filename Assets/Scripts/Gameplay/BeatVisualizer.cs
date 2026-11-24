@@ -3,9 +3,11 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// Beat HUD: one bar lights up per metronome beat, and the current bar turns
-/// green/red when an attack starts on/off beat. It shows the combat system's own
-/// judgement (AttackStartedEvent.onBeat) instead of re-judging the input itself.
+/// Beat HUD: bar (beat % bars) lights up when its beat plays. An attack turns the bar of the
+/// beat it counted for green, which can be the NEXT bar when the press was slightly early, and
+/// that bar stays green instead of turning yellow when its beat arrives. An off-beat attack
+/// turns the current bar red. The colours show the combat system's own judgement
+/// (AttackStartedEvent) instead of re-judging the input here.
 /// </summary>
 public class BeatVisualizer : MonoBehaviour
 {
@@ -17,8 +19,8 @@ public class BeatVisualizer : MonoBehaviour
     public Color offBeatColor = Color.red;   // attack was off the beat
     public float flashDuration = 0.3f;
 
-    private int currentBar = 0;
-    private bool attackShownThisBeat = false;
+    private int lastTickBeat = -1; // index of the last beat that played
+    private int lastHitBeat = -1;  // index of the last beat an on-beat attack counted for
     private Coroutine activeFlash;
 
     private void Start()
@@ -40,23 +42,28 @@ public class BeatVisualizer : MonoBehaviour
         EventBus.Instance.Unsubscribe<PlayerDiedEvent>(HandlePlayerDied);
     }
 
-    private void HandleBeat(BeatTickEvent _)
+    private void HandleBeat(BeatTickEvent e)
     {
-        if (bars.Length == 0) return;
+        lastTickBeat = e.beatIndex;
+        if (lastHitBeat == e.beatIndex) return; // already hit early: keep it green
 
-        currentBar = (currentBar + 1) % bars.Length;
-        FlashBar(bars[currentBar], beatColor);
-        attackShownThisBeat = false;
+        FlashBar(BarFor(e.beatIndex), beatColor);
     }
 
-    // Only the first attack of a beat is shown.
     private void HandleAttackStarted(AttackStartedEvent e)
     {
-        if (bars.Length == 0 || attackShownThisBeat) return;
-
-        FlashBar(bars[currentBar], e.onBeat ? onBeatColor : offBeatColor);
-        attackShownThisBeat = true;
+        if (e.onBeat)
+        {
+            lastHitBeat = e.beatIndex;
+            FlashBar(BarFor(e.beatIndex), onBeatColor);
+        }
+        else
+        {
+            FlashBar(BarFor(Mathf.Max(lastTickBeat, 0)), offBeatColor);
+        }
     }
+
+    private Image BarFor(int beatIndex) => bars[beatIndex % bars.Length];
 
     private void HandlePlayerDied(PlayerDiedEvent _)
     {

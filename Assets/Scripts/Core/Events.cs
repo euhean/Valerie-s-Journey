@@ -45,6 +45,7 @@ public struct AttackStartedEvent
     public Entity attacker;
     public bool   isStrong;
     public bool   onBeat;
+    public int    beatIndex; // the beat the press counted for; -1 when off the beat
 }
 
 /// <summary>The on-beat streak changed. streak == 0 means the combo was reset or spent.</summary>

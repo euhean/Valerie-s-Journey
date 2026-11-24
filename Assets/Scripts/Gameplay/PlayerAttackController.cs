@@ -135,7 +135,7 @@ public class PlayerAttackController : MonoBehaviour
             ResetCombo("off-beat");
         }
 
-        attackRoutine = StartCoroutine(DoAttackWindow(onBeat, isStrong));
+        attackRoutine = StartCoroutine(DoAttackWindow(onBeat, onBeat ? beatIndex : -1, isStrong));
     }
 
     private void SetStreak(int value)
@@ -147,7 +147,7 @@ public class PlayerAttackController : MonoBehaviour
     #endregion
 
     #region Attack Window
-    private IEnumerator DoAttackWindow(bool onBeat, bool isStrong)
+    private IEnumerator DoAttackWindow(bool onBeat, int beatIndex, bool isStrong)
     {
         // GDD: a strong attack cannot be redirected after it triggers; a basic one can.
         isAimLocked = isStrong;
@@ -157,7 +157,13 @@ public class PlayerAttackController : MonoBehaviour
             transform.localScale *= strongAttackScale;
         }
         weapon.OpenAttackWindow(isStrong, onBeat);
-        EventBus.Instance.Publish(new AttackStartedEvent { attacker = owner, isStrong = isStrong, onBeat = onBeat });
+        EventBus.Instance.Publish(new AttackStartedEvent
+        {
+            attacker  = owner,
+            isStrong  = isStrong,
+            onBeat    = onBeat,
+            beatIndex = beatIndex
+        });
 
         yield return new WaitForSeconds(AttackWindow);
 
