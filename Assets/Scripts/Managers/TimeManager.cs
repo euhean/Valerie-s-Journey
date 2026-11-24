@@ -54,7 +54,7 @@ public class TimeManager : BaseManager
         // BeatConfig might already be assigned by GameManager.AutoConfigureScene
         if (beatConfig == null)
         {
-            DebugHelper.LogManager("[TimeManager] No BeatConfig assigned (using defaults).");
+            DebugHelper.LogWarning("[TimeManager] No BeatConfig assigned: using a ±0.07 s on-beat window.");
         }
     }
 
@@ -73,7 +73,6 @@ public class TimeManager : BaseManager
     {
         if (metronomeCoroutine != null) return;
         metronomeCoroutine = StartCoroutine(MetronomeLoop());
-        DebugHelper.LogManager("[TimeManager] Runtime started.");
     }
 
     public override void StopRuntime()
@@ -82,7 +81,6 @@ public class TimeManager : BaseManager
         StopCoroutine(metronomeCoroutine);
         metronomeCoroutine = null;
         foreach (var source in clickSources) source.Stop(); // cancels the click already scheduled
-        DebugHelper.LogManager("[TimeManager] Runtime stopped.");
     }
 
     public override void UnbindEvents()

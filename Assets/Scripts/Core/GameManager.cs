@@ -84,8 +84,6 @@ public class GameManager : MonoBehaviour
     /// </summary>
     private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
     {
-        DebugHelper.LogManager($"Scene loaded: {scene.name} — wiring managers");
-
         StopManagers();
         DiscoverManagers();
 
@@ -98,6 +96,7 @@ public class GameManager : MonoBehaviour
         if (scenePlayer != null) RegisterPlayer(scenePlayer);
 
         EnsureAudioListener();
+        DebugHelper.LogManager($"{scene.name} wired: {string.Join(", ", managers.ConvertAll(m => m.GetType().Name))}; player: {(MainPlayer != null ? MainPlayer.name : "none")}");
 
         // Every level starts in Gameplay; a manager may switch to another state as it
         // starts (e.g. DialogManager opening a dialogue).
@@ -156,7 +155,6 @@ public class GameManager : MonoBehaviour
                 DebugHelper.LogManager("Added AudioListener to GameManager (no camera found)");
             }
         }
-        else DebugHelper.LogManager($"AudioListener already exists on {existingListener.name}");
     }
 
     /// <summary>
@@ -169,7 +167,6 @@ public class GameManager : MonoBehaviour
         if (p == null || MainPlayer == p) return;
 
         MainPlayer = p;
-        DebugHelper.LogManager(() => $"MainPlayer registered: {p.name}");
 
         var mover = p.GetComponent<PlayerMover2D>();
         mover.inputManager = inputManager;

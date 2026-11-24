@@ -12,7 +12,5 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d7642b6568848bb468ddd433db335e62, type: 3}
   m_Name: DebugConfig
   m_EditorClassIdentifier: 
-  enableLogs: 0
-  enableStateLogs: 1
-  enableCombatLogs: 1
   enableManagerLogs: 1
+  enableCombatLogs: 1

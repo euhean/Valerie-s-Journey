@@ -30,12 +30,10 @@ public class LevelManager : BaseManager
     public override void Configure(GameManager gm)
     {
         base.Configure(gm);
-        DebugHelper.LogManager("LevelManager.Configure()");
     }
 
     public override void Initialize()
     {
-        DebugHelper.LogManager("LevelManager.Initialize()");
         if (playerPrefab == null) DebugHelper.LogWarning("LevelManager: playerPrefab not assigned.");
         if (enemyPrefabs == null || enemyPrefabs.Length == 0) DebugHelper.LogWarning("LevelManager: no enemyPrefabs assigned.");
         if (playerSpawnPoints == null || playerSpawnPoints.Length == 0) DebugHelper.LogWarning("LevelManager: no player spawn points assigned.");
@@ -44,13 +42,11 @@ public class LevelManager : BaseManager
 
     public override void BindEvents()
     {
-        DebugHelper.LogManager("LevelManager.BindEvents()");
         EventBus.Instance?.Subscribe<PlayerDiedEvent>(OnPlayerDied);
     }
 
     public override void StartRuntime()
     {
-        DebugHelper.LogManager("LevelManager.StartRuntime()");
         if (isRunning) return;
         isRunning = true;
 
@@ -72,25 +68,24 @@ public class LevelManager : BaseManager
             }
             else if (enemySpawnPoints != null && enemySpawnPoints.Length > 0)
             {
-                for (int i = 0; i < enemySpawnPoints.Length; i++)
+                int spawned = 0;
+                foreach (var spawnPoint in enemySpawnPoints)
                 {
-                    var spawnPoint = enemySpawnPoints[i];
                     if (!spawnPoint) continue;
-                    SpawnEnemy(0, spawnPoint.position);
+                    if (SpawnEnemy(0, spawnPoint.position) != null) spawned++;
                 }
+                DebugHelper.LogManager($"Spawned {spawned} enemies.");
             }
         }
     }
 
     public override void StopRuntime()
     {
-        DebugHelper.LogManager("LevelManager.StopRuntime()");
         isRunning = false;
     }
 
     public override void UnbindEvents()
     {
-        DebugHelper.LogManager("LevelManager.UnbindEvents()");
         EventBus.Instance?.Unsubscribe<PlayerDiedEvent>(OnPlayerDied);
     }
 
@@ -99,7 +94,7 @@ public class LevelManager : BaseManager
     #region Events
     private void OnPlayerDied(PlayerDiedEvent e)
     {
-        DebugHelper.LogManager($"Player {e.player.name} died - showing death screen");
+        DebugHelper.LogManager($"{e.player.name} died: game over screen.");
         ShowDeathScreen();
     }
     #endregion
@@ -125,7 +120,6 @@ public class LevelManager : BaseManager
         // RegisterPlayer wires the player and publishes PlayerSpawnedEvent.
         gameManager.RegisterPlayer(player);
 
-        DebugHelper.LogManager("LevelManager: Player spawned and registered.");
         return player;
     }
 
@@ -160,7 +154,6 @@ public class LevelManager : BaseManager
         }
 
         EventBus.Instance?.Publish(new EnemySpawnedEvent { enemy = enemy });
-        DebugHelper.LogManager("LevelManager: Enemy spawned.");
         return enemy;
     }
 

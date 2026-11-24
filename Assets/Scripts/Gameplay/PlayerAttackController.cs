@@ -181,6 +181,7 @@ public class PlayerAttackController : MonoBehaviour
         SetComboProgress(0); // the strong attack spends the combo
         lastComboBeat = beatIndex;
         SetCompletedCombos(completedCombos + 1);
+        DebugHelper.LogCombat($"Combo complete on beat {beatIndex}: streak {completedCombos}, next hits ×{DamageMultiplier}");
     }
 
     /// <summary>
@@ -335,13 +336,13 @@ public class PlayerAttackController : MonoBehaviour
     /// <summary>Ends the streak (the damage multiplier goes back to ×1). The combo in progress is kept.</summary>
     public void ResetStreak(string reason)
     {
-        if (completedCombos != 0) DebugHelper.LogCombat($"[PAC] Streak reset ({reason}).");
+        if (completedCombos != 0) DebugHelper.LogCombat($"Streak lost ({reason}): ×{DamageMultiplier} → ×1");
         SetCompletedCombos(0);
     }
 
     private void ResetCombo(string reason)
     {
-        if (comboProgress != 0) DebugHelper.LogCombat($"[PAC] Combo reset ({reason}).");
+        if (comboProgress != 0) DebugHelper.LogCombat($"Combo broken at {comboProgress}/{ComboLength} ({reason})");
         SetComboProgress(0);
     }
     #endregion

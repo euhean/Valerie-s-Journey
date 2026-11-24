@@ -43,11 +43,6 @@ public class Enemy : Entity
         // CRITICAL: Call base.Start() for proper collider configuration
         base.Start();
 
-        if (SpriteRenderer != null)
-            DebugHelper.LogState(() => $"Enemy '{gameObject.name}' using sprite '{SpriteRenderer.sprite?.name ?? "<missing sprite>"}'.");
-        else
-            DebugHelper.LogState(() => $"Enemy '{gameObject.name}' missing SpriteRenderer reference.");
-
         // A player registered before this enemy existed; later ones arrive via PlayerSpawnedEvent.
         if (playerTarget == null) playerTarget = GameManager.Instance.MainPlayer;
         StartPatrol();
@@ -93,7 +88,6 @@ public class Enemy : Entity
         if (CurrentState == EntityState.Dead)
         {
             StopPatrol();
-            DebugHelper.LogState(() => $"{gameObject.name} is now off duty (static)");
             ShowDeathLabel();
         }
     }
@@ -105,7 +99,6 @@ public class Enemy : Entity
         if (SpriteRenderer == null) return;
         AnimationHelper.CancelFlash(SpriteRenderer); // a running hit flash must not restore the old colour
         SpriteRenderer.color = (CurrentState == EntityState.Alive) ? aliveColor : deadColor;
-        DebugHelper.LogState(() => $"Enemy '{gameObject.name}' color set to {SpriteRenderer.color} (alive={aliveColor}, dead={deadColor})");
     }
 
     private void ShowDeathLabel()
@@ -171,7 +164,7 @@ public class Enemy : Entity
         lastAttackTime = Time.time;
 
         playerTarget.TakeDamage(attackDamage);
-        DebugHelper.LogCombat($"{gameObject.name} hit {playerTarget.name} for {attackDamage} damage");
+        DebugHelper.LogCombat($"{gameObject.name} hit {playerTarget.name} for {attackDamage}: {playerTarget.Health}/{playerTarget.MaxHealth} HP");
 
         AnimationHelper.ShowHitFlash(SpriteRenderer, hitFlashColor, hitFlashDuration, this);
     }

@@ -35,12 +35,6 @@ public static class ComponentHelper
         boxCollider.size   = (Vector2)spriteBounds.size;
         boxCollider.offset = (Vector2)spriteBounds.center;
         boxCollider.isTrigger = forceSolid ? false : originalTriggerState;
-
-        if (spriteRenderer.transform.lossyScale != Vector3.one && DebugHelper.StateLogsEnabled)
-            DebugHelper.LogState(() => $"ComponentHelper: Non-uniform scale {spriteRenderer.transform.lossyScale} — collider matches sprite-local size.");
-
-        if (DebugHelper.StateLogsEnabled)
-            DebugHelper.LogState(() => $"Auto-configured {boxCollider.name}: size={boxCollider.size}, offset={boxCollider.offset}");
     }
 
     #endregion
@@ -75,9 +69,6 @@ public static class ComponentHelper
             rb.freezeRotation   = false;
             rb.collisionDetectionMode = CollisionDetectionMode2D.Continuous; // Prevent wall clipping
         }
-
-        if (DebugHelper.StateLogsEnabled)
-            DebugHelper.LogState(() => $"Configured Rigidbody2D for {rb.name}: type={rb.bodyType}, linearDamping={rb.linearDamping}, angularDamping={rb.angularDamping}");
     }
 
     #endregion
@@ -105,9 +96,6 @@ public static class ComponentHelper
 
         if (SpriteRenderer != null && BoxCollider != null)
             AutoConfigureColliderToSprite(SpriteRenderer, BoxCollider);
-
-        if (DebugHelper.StateLogsEnabled)
-            DebugHelper.LogState(() => $"Auto-configured all components for {entity.name}");
     }
 
     #endregion

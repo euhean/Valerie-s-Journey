@@ -22,7 +22,6 @@ public class DialogManager : BaseManager
     public override void Configure(GameManager gm)
     {
         base.Configure(gm);
-        Debug.Log("DialogManager: Configured.");
     }
 
     public override void Initialize()

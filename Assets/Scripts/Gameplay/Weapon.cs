@@ -146,7 +146,9 @@ public class Weapon : MonoBehaviour
             damageMultiplier: currentDamageMultiplier
         ));
 
-        DebugHelper.LogCombat(() => $"[Weapon] Hit {target.name} for {damage} (×{currentDamageMultiplier}, {before:F1}->{target.Health:F1})");
+        // Basic hits are frequent and alike; strong hits and kills show the damage maths.
+        if (currentAttackIsStrong || !target.IsAlive)
+            DebugHelper.LogCombat($"{(currentAttackIsStrong ? "Strong hit" : "Hit")} on {target.name}: {baseDamage} × {currentDamageMultiplier} = {damage}, {before} → {target.Health} HP{(target.IsAlive ? "" : " (killed)")}");
     }
     #endregion
 }

@@ -35,7 +35,6 @@ public class InputManager : BaseManager
     public override void Configure(GameManager gm)
     {
         base.Configure(gm);
-        DebugHelper.LogManager("InputManager: Configured.");
     }
 
     public override void Initialize() { }
@@ -64,7 +63,6 @@ public class InputManager : BaseManager
             DebugHelper.LogWarning("InputManager: cancelAction is null or invalid.");
 
         actionsBound = true;
-        DebugHelper.LogManager("InputManager: Events bound successfully.");
     }
 
     public override void StartRuntime()
@@ -83,7 +81,6 @@ public class InputManager : BaseManager
         cancelAction?.action?.Enable();
 
         runtimeActive = true;
-        DebugHelper.LogManager("InputManager: Runtime started, all actions enabled.");
     }
 
     public override void StopRuntime()
@@ -91,7 +88,6 @@ public class InputManager : BaseManager
         if (!runtimeActive) return;
         DisableAll();
         runtimeActive = false;
-        DebugHelper.LogManager("InputManager: Runtime stopped, all actions disabled.");
     }
 
     public override void UnbindEvents()
@@ -108,7 +104,6 @@ public class InputManager : BaseManager
             cancelAction.action.performed -= HandleCancelPerformed;
 
         actionsBound = false;
-        DebugHelper.LogManager("InputManager: Events unbound successfully.");
     }
 
     #endregion
@@ -136,19 +131,16 @@ public class InputManager : BaseManager
     {
         if (!ctx.performed) return;
         double dspTime = AudioSettings.dspTime;
-        DebugHelper.Log(() => $"InputManager: Basic action pressed at DSP {dspTime:F4}");
         EventBus.Instance.Publish(new BasicPressedEvent { dspTime = dspTime });
     }
 
     private void HandleSubmitPerformed(InputAction.CallbackContext ctx)
     {
-        DebugHelper.Log("InputManager: Submit action pressed");
         EventBus.Instance.Publish(new SubmitPressedEvent());
     }
 
     private void HandleCancelPerformed(InputAction.CallbackContext ctx)
     {
-        DebugHelper.Log("InputManager: Cancel action pressed");
         EventBus.Instance.Publish(new CancelPressedEvent());
     }
     #endregion
