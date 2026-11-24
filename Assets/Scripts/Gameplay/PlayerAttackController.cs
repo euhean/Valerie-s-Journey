@@ -32,12 +32,17 @@ public class PlayerAttackController : MonoBehaviour
     public float maxScaledWindow = 0.28f;
     [Tooltip("Seconds kept free between the end of the window and the next beat's on-beat window, to re-aim.")]
     public float reactionBuffer = 0.08f;
+
+    [Header("Strong Attack Feedback")]
+    [Tooltip("The player is scaled by this factor while a strong attack window is open.")]
+    public float strongAttackScale = 2f;
     #endregion
 
     #region Private State
     private Entity owner;
     private Coroutine attackRoutine; // non-null while an attack window is open
     private bool isAimLocked = false;
+    private Vector3? scaleBeforeStrongAttack; // set while a strong attack has enlarged the player
 
     private double lastPressDSP = -9999.0;
     private int onBeatStreak = 0;
@@ -146,14 +151,18 @@ public class PlayerAttackController : MonoBehaviour
     {
         // GDD: a strong attack cannot be redirected after it triggers; a basic one can.
         isAimLocked = isStrong;
+        if (isStrong)
+        {
+            scaleBeforeStrongAttack = transform.localScale;
+            transform.localScale *= strongAttackScale;
+        }
         weapon.OpenAttackWindow(isStrong, onBeat);
         EventBus.Instance.Publish(new AttackStartedEvent { attacker = owner, isStrong = isStrong, onBeat = onBeat });
 
         yield return new WaitForSeconds(AttackWindow);
 
         IReadOnlyList<Entity> hits = weapon.CloseAttackWindow();
-        isAimLocked = false;
-        attackRoutine = null;
+        EndWindow();
 
         EventBus.Instance.Publish(new AttackResolved(
             attacker: owner,
@@ -176,9 +185,21 @@ public class PlayerAttackController : MonoBehaviour
         if (attackRoutine == null) return;
 
         StopCoroutine(attackRoutine);
+        EndWindow();
+        if (weapon != null) weapon.CloseAttackWindow(); // the weapon may already be destroyed on scene unload
+    }
+
+    // Shared by the normal end of a window and an abort, so neither can leave the aim locked
+    // or the player enlarged.
+    private void EndWindow()
+    {
         attackRoutine = null;
         isAimLocked = false;
-        if (weapon != null) weapon.CloseAttackWindow(); // the weapon may already be destroyed on scene unload
+        if (scaleBeforeStrongAttack.HasValue)
+        {
+            transform.localScale = scaleBeforeStrongAttack.Value;
+            scaleBeforeStrongAttack = null;
+        }
     }
 
     public void ResetCombo(string reason)
