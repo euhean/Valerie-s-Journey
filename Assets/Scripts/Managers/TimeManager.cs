@@ -29,8 +29,10 @@ public class TimeManager : BaseManager
     private double nextBeatDSP = 0.0;
     private int lastBeatIndex = -1; // -1 until the first beat has fired
 
-    private double SecondsPerBeat => 60.0 / Math.Max(1f, bpm);
-    private float OnBeatWindow => beatConfig != null ? Mathf.Abs(beatConfig.onBeatWindowSec) : 0.07f;
+    public double SecondsPerBeat => 60.0 / Math.Max(1f, bpm);
+
+    /// <summary>Half-width of the on-beat window, in seconds: a press within ± this of a beat is on the beat.</summary>
+    public float OnBeatWindow => beatConfig != null ? Mathf.Abs(beatConfig.onBeatWindowSec) : 0.07f;
 
     #region BaseManager surface (minimal)
     public override void Configure(GameManager gm)

@@ -22,6 +22,16 @@ public class PlayerAttackController : MonoBehaviour
     [Header("Cooldowns")]
     [Tooltip("Seconds between button presses being accepted (prevents button mashing spam)")]
     public float attackCooldown = 0.15f;
+
+    [Header("Attack Window Auto-Tune")]
+    [Tooltip("Derive the attack window from the tempo instead of CombatConfig.attackWindow.")]
+    public bool scaleAttackWindowWithTempo = true;
+    [Tooltip("Shortest window the tempo can produce.")]
+    public float minScaledWindow = 0.18f;
+    [Tooltip("Longest window the tempo can produce.")]
+    public float maxScaledWindow = 0.28f;
+    [Tooltip("Seconds kept free between the end of the window and the next beat's on-beat window, to re-aim.")]
+    public float reactionBuffer = 0.08f;
     #endregion
 
     #region Private State
@@ -33,7 +43,22 @@ public class PlayerAttackController : MonoBehaviour
     private int onBeatStreak = 0;
     private int lastOnBeatIndex = -1; // beat index of the latest on-beat press
 
-    private float AttackWindow => combatConfig != null ? combatConfig.attackWindow : GameConstants.ATTACK_VISUAL_DURATION;
+    /// <summary>
+    /// How long an attack window stays open. Presses are ignored while it is open, so with the
+    /// tempo option it ends before the next beat's on-beat window opens, minus a reaction buffer:
+    /// a long window at a fast tempo would swallow the next on-beat press and break the combo.
+    /// </summary>
+    private float AttackWindow
+    {
+        get
+        {
+            if (!scaleAttackWindowWithTempo)
+                return combatConfig != null ? combatConfig.attackWindow : GameConstants.ATTACK_VISUAL_DURATION;
+
+            float untilNextOnBeatWindow = (float)timeManager.SecondsPerBeat - 2f * timeManager.OnBeatWindow;
+            return Mathf.Clamp(untilNextOnBeatWindow - reactionBuffer, minScaledWindow, maxScaledWindow);
+        }
+    }
     private int ComboStreak => combatConfig != null ? combatConfig.comboStreak : GameConstants.COMBO_STREAK_FOR_STRONG;
     private int InactivityBeats => beatConfig != null ? beatConfig.resetOnInactivityBeats : 0;
     private bool ResetOnOffBeat => beatConfig == null || beatConfig.resetOnOffBeat;
