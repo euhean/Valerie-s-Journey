@@ -484,3 +484,9 @@ FodyWeavers.xsd
 # Unity generated project files
 *.csproj
 *.sln
+
+# Player builds made into the project root (build into Builds/ instead, which is ignored above)
+/*.exe
+/*_Data/
+/*_BurstDebugInformation_DoNotShip/
+/VVVbuild/

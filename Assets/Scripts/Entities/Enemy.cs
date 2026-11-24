@@ -21,10 +21,10 @@ public class Enemy : Entity
     #region Inspector: Patrol / Combat
     [Header("Patrol / Combat")]
     public Player playerTarget;
-    public float patrolSpeed   = 1.5f;
+    public float patrolSpeed   = 0.75f;
     public float attackRange   = 0.6f;
     public float attackDamage  = 8f;
-    public float attackCooldown = 1.0f;
+    public float attackCooldown = 2.5f;
     private Coroutine patrolCoroutine;
     private float lastAttackTime = -999f;
     #endregion
@@ -36,18 +36,6 @@ public class Enemy : Entity
         gameObject.tag = "Enemy";
         UpdateVisuals();
         SetDutyState(DutyState.OnDuty); // Start enemies on patrol duty
-
-        if (Rigidbody != null)
-        {
-            Rigidbody.bodyType = RigidbodyType2D.Kinematic;
-            Rigidbody.linearVelocity = Vector2.zero;
-            Rigidbody.angularVelocity = 0f;
-            Rigidbody.freezeRotation = true;
-        }
-        else
-        {
-            DebugHelper.LogWarning("Enemy: Missing Rigidbody2D component — cannot disable pushback.");
-        }
     }
 
     protected override void Start()
@@ -67,6 +55,7 @@ public class Enemy : Entity
 
     private void OnEnable()
     {
+        ConfigurePhysicsBody();
         EventBus.Instance.Subscribe<PlayerSpawnedEvent>(OnPlayerSpawned);
     }
 
@@ -176,7 +165,8 @@ public class Enemy : Entity
 
     private void TryAttack()
     {
-        if (playerTarget == null) return;
+        if (playerTarget == null || !playerTarget.IsAlive) return;
+
         if (Time.time - lastAttackTime < attackCooldown) return;
 
         lastAttackTime = Time.time;
@@ -185,6 +175,24 @@ public class Enemy : Entity
         DebugHelper.LogCombat($"{gameObject.name} hit {playerTarget.name} for {attackDamage} damage");
 
         AnimationHelper.ShowHitFlash(SpriteRenderer, hitFlashColor, hitFlashDuration, this);
+    }
+
+    /// <summary>
+    /// Configure Rigidbody2D properties when the object becomes active so physics settles after Unity finishes its own initialization.
+    /// </summary>
+    private void ConfigurePhysicsBody()
+    {
+        if (Rigidbody != null)
+        {
+            Rigidbody.bodyType = RigidbodyType2D.Kinematic;
+            Rigidbody.linearVelocity = Vector2.zero;
+            Rigidbody.angularVelocity = 0f;
+            Rigidbody.freezeRotation = true;
+        }
+        else
+        {
+            DebugHelper.LogWarning("Enemy: Missing Rigidbody2D component — cannot disable pushback.");
+        }
     }
     #endregion
 }
