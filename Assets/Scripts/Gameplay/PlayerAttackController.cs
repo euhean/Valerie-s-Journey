@@ -40,7 +40,7 @@ public class PlayerAttackController : MonoBehaviour
     public float reactionBuffer = 0.08f;
 
     [Header("Strong Attack Feedback")]
-    [Tooltip("The player is scaled by this factor while a strong attack window is open.")]
+    [Tooltip("The player's sprite is scaled by this factor while a strong attack window is open. Visual only: colliders and the weapon keep their size.")]
     public float strongAttackScale = 2f;
     #endregion
 
@@ -48,7 +48,16 @@ public class PlayerAttackController : MonoBehaviour
     private Entity owner;
     private Coroutine attackRoutine; // non-null while an attack window is open
     private bool isAimLocked = false;
-    private Vector3? scaleBeforeStrongAttack; // set while a strong attack has enlarged the player
+    private BoxCollider2D bodyCollider;
+
+    // What the strong-attack enlargement changed, so it can be put back exactly.
+    private struct PoseBeforeStrongAttack
+    {
+        public Vector3 scale;
+        public Vector2 bodySize, bodyOffset;
+        public Vector3 weaponScale, weaponPosition;
+    }
+    private PoseBeforeStrongAttack? poseBeforeStrongAttack; // set while a strong attack has enlarged the player
 
     private bool isPaused = false; // true outside GameState.Gameplay
     private int latestBeat = -1;   // index of the last beat that played
@@ -90,6 +99,7 @@ public class PlayerAttackController : MonoBehaviour
     private void Awake()
     {
         owner = GetComponent<Entity>();
+        bodyCollider = GetComponent<BoxCollider2D>();
     }
 
     // The EventBus always exists, so subscribing here needs no manager reference
@@ -231,11 +241,7 @@ public class PlayerAttackController : MonoBehaviour
     {
         // GDD: a strong attack cannot be redirected after it triggers; a basic one can.
         isAimLocked = isStrong;
-        if (isStrong)
-        {
-            scaleBeforeStrongAttack = transform.localScale;
-            transform.localScale *= strongAttackScale;
-        }
+        if (isStrong) EnlargeForStrongAttack();
         weapon.OpenAttackWindow(isStrong, onBeat, damageMultiplier);
         EventBus.Instance.Publish(new AttackStartedEvent
         {
@@ -282,10 +288,47 @@ public class PlayerAttackController : MonoBehaviour
     {
         attackRoutine = null;
         isAimLocked = false;
-        if (scaleBeforeStrongAttack.HasValue)
+        RestoreAfterStrongAttack();
+    }
+
+    /// <summary>
+    /// Grows the player's sprite. Scaling the transform also scales everything under it, so the
+    /// body collider and the weapon (sprite and hitbox) are shrunk by the same factor: they keep
+    /// their size and position in the world, and only the look changes.
+    /// </summary>
+    private void EnlargeForStrongAttack()
+    {
+        Transform weaponTransform = weapon.transform;
+        poseBeforeStrongAttack = new PoseBeforeStrongAttack
         {
-            transform.localScale = scaleBeforeStrongAttack.Value;
-            scaleBeforeStrongAttack = null;
+            scale          = transform.localScale,
+            bodySize       = bodyCollider.size,
+            bodyOffset     = bodyCollider.offset,
+            weaponScale    = weaponTransform.localScale,
+            weaponPosition = weaponTransform.localPosition
+        };
+
+        float factor = strongAttackScale;
+        transform.localScale *= factor;
+        bodyCollider.size /= factor;
+        bodyCollider.offset /= factor;
+        weaponTransform.localScale /= factor;
+        weaponTransform.localPosition /= factor;
+    }
+
+    private void RestoreAfterStrongAttack()
+    {
+        if (!poseBeforeStrongAttack.HasValue) return;
+        PoseBeforeStrongAttack pose = poseBeforeStrongAttack.Value;
+        poseBeforeStrongAttack = null;
+
+        transform.localScale = pose.scale;
+        bodyCollider.size = pose.bodySize;
+        bodyCollider.offset = pose.bodyOffset;
+        if (weapon != null) // already destroyed when this runs during a scene unload
+        {
+            weapon.transform.localScale = pose.weaponScale;
+            weapon.transform.localPosition = pose.weaponPosition;
         }
     }
 
