@@ -18,6 +18,12 @@ public class PlayerMover2D : MonoBehaviour
     public Weapon weapon;
     public PlayerAttackController attackController;
 
+    /// <summary>
+    /// The last aim direction the weapon followed (normalized), or Vector2.zero before the first aim input.
+    /// It doesn't change while a strong attack locks the aim.
+    /// </summary>
+    public Vector2 AimDirection { get; private set; }
+
     private Rigidbody2D rb;
     private Vector2 velocity;
     private bool inDeadzone = false;
@@ -86,7 +92,12 @@ public class PlayerMover2D : MonoBehaviour
         rb.linearVelocity = velocity;
 
         // ----- AIM FORWARDING -----
-        if (!attackController.IsAimLocked())
-            weapon.UpdateAiming(inputManager.Aim);
+        if (attackController.IsAimLocked()) return;
+
+        Vector2 aim = inputManager.Aim;
+        float threshold = GameConstants.WEAPON_AIM_THRESHOLD;
+        if (aim.sqrMagnitude > threshold * threshold)
+            AimDirection = aim.normalized;
+        weapon.UpdateAiming(aim);
     }
 }
