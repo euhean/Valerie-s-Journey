@@ -44,6 +44,10 @@ public class PlayerAttackController : MonoBehaviour
     private bool isAimLocked = false;
     private Vector3? scaleBeforeStrongAttack; // set while a strong attack has enlarged the player
 
+    private bool isPaused = false; // true outside GameState.Gameplay
+    private int latestBeat = -1;   // index of the last beat that played
+    private int pausedAtBeat = -1;
+
     private double lastPressDSP = -9999.0;
     private int onBeatStreak = 0;
     private int lastOnBeatIndex = -1; // beat index of the latest on-beat press
@@ -81,12 +85,14 @@ public class PlayerAttackController : MonoBehaviour
     {
         EventBus.Instance.Subscribe<BasicPressedEvent>(HandleBasicPressed);
         EventBus.Instance.Subscribe<BeatTickEvent>(HandleBeat);
+        EventBus.Instance.Subscribe<GameStateChangedEvent>(HandleGameStateChanged);
     }
 
     private void OnDisable()
     {
         EventBus.Instance.Unsubscribe<BasicPressedEvent>(HandleBasicPressed);
         EventBus.Instance.Unsubscribe<BeatTickEvent>(HandleBeat);
+        EventBus.Instance.Unsubscribe<GameStateChangedEvent>(HandleGameStateChanged);
         AbortAttack(); // Unity stops our coroutines on disable; don't leave a window open
     }
     #endregion
@@ -99,6 +105,9 @@ public class PlayerAttackController : MonoBehaviour
 
     private void HandleBeat(BeatTickEvent e)
     {
+        latestBeat = e.beatIndex;
+        if (isPaused) return;
+
         if (onBeatStreak == 0 || InactivityBeats <= 0) return;
 
         // When beat N ticks, the window of beat N-1 has closed (the window of N is still open).
@@ -108,7 +117,7 @@ public class PlayerAttackController : MonoBehaviour
 
     private void HandleBasicPressed(BasicPressedEvent e)
     {
-        if (!owner.IsAlive || !owner.IsOnDuty) return;
+        if (isPaused || !owner.IsAlive || !owner.IsOnDuty) return;
         if (attackRoutine != null) return; // respect the current attack window
         if (e.dspTime - lastPressDSP < attackCooldown) return; // basic anti-spam
         lastPressDSP = e.dspTime;
@@ -143,6 +152,33 @@ public class PlayerAttackController : MonoBehaviour
         if (onBeatStreak == value) return;
         onBeatStreak = value;
         EventBus.Instance.Publish(new ComboChangedEvent { streak = value, streakForStrong = ComboStreak });
+    }
+    #endregion
+
+    #region Pause
+    // Outside Gameplay presses are ignored and the open attack is cancelled. The metronome
+    // keeps playing (it runs on the audio clock), so the beats that pass while paused are
+    // added to the stored beat numbers on resume: a pause doesn't count as skipped beats.
+    private void HandleGameStateChanged(GameStateChangedEvent e)
+    {
+        bool pause = e.to != GameManager.GameState.Gameplay;
+        if (pause == isPaused) return;
+        isPaused = pause;
+
+        if (isPaused)
+        {
+            AbortAttack();
+            pausedAtBeat = latestBeat;
+        }
+        else
+        {
+            SkipPausedBeats(latestBeat - pausedAtBeat);
+        }
+    }
+
+    private void SkipPausedBeats(int beats)
+    {
+        if (lastOnBeatIndex >= 0) lastOnBeatIndex += beats;
     }
     #endregion
 

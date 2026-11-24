@@ -14,6 +14,14 @@ public class EnemySpawnedEvent {
     public Enemy enemy;
 }
 
+// ---- Game flow (published by GameManager) ----
+
+public struct GameStateChangedEvent
+{
+    public GameManager.GameState from;
+    public GameManager.GameState to;
+}
+
 // ---- Input edges (published by InputManager) ----
 
 /// <summary>The basic-action button went down. dspTime is the audio clock at the press.</summary>

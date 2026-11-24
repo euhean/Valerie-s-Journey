@@ -29,9 +29,6 @@ public class DialogManager : BaseManager
     {
         LoadDialogueFromJSON();
         dialoguePanel.SetActive(false);
-
-        if (dialogueNodes.Length > 0)
-            ShowDialogueNode(0);
     }
 
     public override void BindEvents()
@@ -39,7 +36,12 @@ public class DialogManager : BaseManager
         // No se suscribe aquí - espera a que el diálogo se active
     }
 
-    public override void StartRuntime() { }
+    // The scene's dialogue opens when the level starts.
+    public override void StartRuntime()
+    {
+        if (dialogueNodes.Length > 0)
+            ShowDialogueNode(0);
+    }
     public override void StopRuntime() { }
 
     public override void UnbindEvents()
@@ -68,6 +70,7 @@ public class DialogManager : BaseManager
         var node = dialogueNodes[index];
         dialoguePanel.SetActive(true);
         dialogueActive = true;
+        gameManager.ChangeState(GameManager.GameState.Dialog); // pauses the fight while the dialogue is open
 
         // Suscribirse al input solo cuando el diálogo se activa
         SubscribeToInput();
@@ -130,6 +133,7 @@ public class DialogManager : BaseManager
         portraitImage.gameObject.SetActive(false);
         dialogueActive = false;
         currentNodeIndex = 0;
+        gameManager.ChangeState(GameManager.GameState.Gameplay);
     }
     #endregion
 

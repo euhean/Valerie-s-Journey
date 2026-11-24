@@ -16,12 +16,12 @@ public class GameManager : MonoBehaviour
     #endregion
 
     #region Types
-    public enum GameState
-    {
-        Boot, MainScreen, MenuSelector, LevelPreload,
-        Cinematic, DialogueScene, LevelLoad,
-        CompletionScene, ExitOrContinue, Gameplay
-    }
+    /// <summary>
+    /// What the player is doing. Only Gameplay runs game time: in Dialog and Menu,
+    /// Time.timeScale is 0 (physics, enemies and timed effects stop) while input,
+    /// UI and the audio-clock metronome keep running.
+    /// </summary>
+    public enum GameState { Gameplay, Dialog, Menu }
     #endregion
 
     #region Managers (discovered in the loaded scene)
@@ -44,7 +44,7 @@ public class GameManager : MonoBehaviour
 
     #region Runtime State
     public Player MainPlayer { get; private set; }
-    public GameState State { get; private set; } = GameState.Boot;
+    public GameState State { get; private set; } = GameState.Menu; // until the first scene is wired
 
     // Lifecycle calls run in list order: input, time, level, dialog.
     private readonly List<BaseManager> managers = new();
@@ -98,7 +98,11 @@ public class GameManager : MonoBehaviour
         if (scenePlayer != null) RegisterPlayer(scenePlayer);
 
         EnsureAudioListener();
+
+        // Every level starts in Gameplay; a manager may switch to another state as it
+        // starts (e.g. DialogManager opening a dialogue).
         ChangeState(GameState.Gameplay);
+        foreach (var m in managers) m.StartRuntime();
     }
 
     private void DiscoverManagers()
@@ -183,19 +187,20 @@ public class GameManager : MonoBehaviour
     }
 
     /// <summary>
-    /// Entering Gameplay starts every manager's runtime; leaving it stops them.
-    /// Event bindings stay in place across state changes.
+    /// Switches the game state, sets the time scale for it and publishes
+    /// GameStateChangedEvent. Managers keep running in every state; systems that should
+    /// stop outside Gameplay listen to the event.
     /// </summary>
     public void ChangeState(GameState next)
     {
-        DebugHelper.LogManager($"Game state changed: {State} → {next}");
+        if (State == next) return;
+
         var previous = State;
         State = next;
+        Time.timeScale = next == GameState.Gameplay ? 1f : 0f;
+        DebugHelper.LogManager($"Game state changed: {previous} → {next}");
 
-        if (next == GameState.Gameplay)
-            foreach (var m in managers) m.StartRuntime();
-        else if (previous == GameState.Gameplay)
-            foreach (var m in managers) m.StopRuntime();
+        EventBus.Instance.Publish(new GameStateChangedEvent { from = previous, to = next });
     }
     #endregion
 }

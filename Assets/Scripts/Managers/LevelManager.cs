@@ -203,6 +203,7 @@ public class LevelManager : BaseManager
         ComponentHelper.SetupUINavigation(panelGO);
 
         deathScreenCanvas = canvasGO;
+        gameManager.ChangeState(GameManager.GameState.Menu); // freezes the level behind the screen
     }
 
     private void RestartGame()
