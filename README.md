@@ -4,8 +4,8 @@
 [![Unity build](https://github.com/euhean/Valerie-s-Journey/actions/workflows/unity-build.yml/badge.svg)](https://github.com/euhean/Valerie-s-Journey/actions/workflows/unity-build.yml)
 
 A 2D top-down action game where you fight to the beat. Attacks that land on the beat build a
-combo, and the fourth one in a row becomes a strong attack. Inspired by **Hotline Miami** for
-the action and **Hades** for the storytelling.
+combo, the fourth one in a row becomes a strong attack, and chaining combos raises a damage
+multiplier. Inspired by **Hotline Miami** for the action and **Hades** for the storytelling.
 
 **Status:** early prototype (Episode 0). One playable test level with Vincent, the first of
 three planned characters. The full design is in the [Game Design Document](docs/GDD.md).
@@ -13,13 +13,22 @@ three planned characters. The full design is in the [Game Design Document](docs/
 ## What works today
 
 - **Rhythm combat**: a metronome runs on the audio clock. Every attack press is judged against
-  the nearest beat (±70 ms). Four on-beat attacks in a row trigger a strong attack that deals
-  four times the damage and can't be redirected mid-swing. An off-beat press or a skipped beat
-  breaks the combo.
+  the nearest beat (±70 ms). Four on-beat attacks on consecutive beats complete a **combo**: the
+  fourth is a strong attack that deals four times the damage, makes Vincent grow for the swing,
+  and can't be redirected. An off-beat press or a skipped beat breaks the combo.
+- **Streak**: every completed combo adds one to a damage multiplier for all hits (×2, ×3, …, no
+  cap). Taking damage, an off-beat press, or 8 beats (two bars) without completing the next
+  combo ends the streak. Taking damage keeps the combo in progress, so the strong attack is
+  still reachable; only the multiplier is lost.
 - **Movement and aiming**: twin-stick controls. Movement uses acceleration, deceleration, a
   harder brake when reversing, and a dead zone with hysteresis so the stick doesn't jitter.
 - **Enemies**: they chase the player and attack in melee, flash when hit and shake on strong hits.
-- **Beat HUD**: four bars light up in time with the beat, green or red when you attack on or off it.
+- **Level**: a four-walled dungeon room built from a tilemap.
+- **Animation**: Vincent walks in four directions, and his attack animation faces where he aims.
+- **Beat HUD**: four bars light up in time with the beat, green or red when you attack on or off
+  it. A slightly early hit lights the next bar, the beat it counted for.
+- **Game states**: Gameplay, Dialog and Menu. Outside Gameplay the level freezes while input,
+  UI and the metronome keep running.
 - **Game over and restart**: dying shows a game-over screen; restart reloads the level.
 - **Dialogue**: speaker, text and portrait read from JSON (built, not yet used in the test level).
 
@@ -127,31 +136,40 @@ if (distance > OnBeatWindow) return false;
 beatIndex = nextIsNearer ? lastBeatIndex + 1 : lastBeatIndex;
 ```
 
-It returns which beat the press belonged to, and the combo is counted in those beat numbers rather
-than with timers. An on-beat press extends the streak, unless a beat was skipped since the last
-one, in which case it starts a new streak of one. A second press on the same beat adds nothing.
-The fourth press in a row becomes a strong attack and spends the combo:
+It returns which beat the press belonged to, and both the combo and the streak are counted in
+those beat numbers rather than with timers.
+
+**Combo.** An on-beat press on the beat right after the previous one advances the combo; after a
+skipped beat it starts again at one. A second press on the same beat adds nothing. The fourth
+hit is the strong attack and completes the combo:
 
 ```csharp
-if (onBeat && beatIndex != lastOnBeatIndex)
-{
-    int missedBeats = beatIndex - lastOnBeatIndex - 1;
-    bool streakBroken = InactivityBeats > 0 && missedBeats >= InactivityBeats;
+int skippedBeats = beatIndex - lastOnBeatIndex - 1;
+bool comboBroken = InactivityBeats > 0 && skippedBeats >= InactivityBeats;
+lastOnBeatIndex = beatIndex;
 
-    lastOnBeatIndex = beatIndex;
-    SetStreak(streakBroken ? 1 : onBeatStreak + 1);
-
-    if (onBeatStreak >= ComboStreak)
-    {
-        isStrong = true;
-        SetStreak(0); // the strong attack spends the combo
-    }
-}
+SetComboProgress(comboBroken ? 1 : comboProgress + 1);
+return comboProgress >= ComboLength; // true: this hit is the strong attack
 ```
 
 A combo can also break while you wait: on every beat, the attack controller checks whether the
 previous beat's window closed without an on-beat press. It checks the previous beat, not the
 current one, because the current beat's window is still open for a slightly late press.
+
+**Streak.** Each completed combo adds one to the streak, and every hit deals
+`(1 + streak)` times its damage. The multiplier is read before a strong hit raises it, so the
+new one applies from the next hit. The next combo must be completed at most 8 beats after the
+previous one (`BeatConfig.streakTimeoutBeats`, two bars of 4/4). A combo takes 4 beats, so up
+to 4 beats can be skipped between combos without losing the streak:
+
+```csharp
+if (completedCombos > 0 && beatIndex - lastComboBeat > StreakTimeoutBeats)
+    ResetStreak($"no combo within {StreakTimeoutBeats} beats");
+```
+
+Taking damage resets only the streak; an off-beat press resets both. While the game is paused
+(dialogue, menus) the metronome keeps counting, so on resume the stored beat numbers move
+forward by the beats that passed, and a pause never counts as skipped beats.
 
 **Not modelled yet:** music (only a metronome click), a per-device latency offset, and the
 off-beat pattern Valerie's design needs.
@@ -161,7 +179,7 @@ off-beat pattern Valerie's design needs.
 - Music playback with the beat grid locked to the song, and latency calibration.
 - Game flow: main menu, pause, dialogue scenes and level completion.
 - Valerie and Vin, each with their own rhythm pattern, and Vincent's fire-cone strong attack.
-- Scoring, combo HUD and enemy waves aligned to the music.
+- Scoring, a combo and streak HUD, and enemy waves aligned to the music.
 
 The full list, with the reasoning behind each item, is in the
 [code audit](docs/CODE_AUDIT.md#6-next-commits-in-suggested-order).
