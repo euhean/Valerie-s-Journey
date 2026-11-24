@@ -8,9 +8,13 @@ public class BeatConfig : ScriptableObject
     public float onBeatWindowSec = 0.07f;
 
     [Header("Combo Reset Rules")]
-    [Tooltip("Reset combo if an attack is done off-beat")]
+    [Tooltip("An off-beat attack resets both the combo and the streak")]
     public bool resetOnOffBeat = true;
 
-    [Tooltip("Reset combo after this many beats without on-beat presses (0 = never)")]
+    [Tooltip("Skipping this many beats in a row resets the combo (0 = never). 1: every beat must be hit")]
     public int resetOnInactivityBeats = 1;
+
+    [Header("Streak Reset Rules")]
+    [Tooltip("The next combo must be completed within this many beats of the previous one, or the streak resets. 8 = two bars of 4/4")]
+    public int streakTimeoutBeats = 8;
 }

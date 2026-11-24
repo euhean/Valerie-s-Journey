@@ -57,11 +57,13 @@ public class Enemy : Entity
     {
         ConfigurePhysicsBody();
         EventBus.Instance.Subscribe<PlayerSpawnedEvent>(OnPlayerSpawned);
+        EventBus.Instance.Subscribe<DamageApplied>(OnDamageApplied);
     }
 
     private void OnDisable()
     {
         EventBus.Instance.Unsubscribe<PlayerSpawnedEvent>(OnPlayerSpawned);
+        EventBus.Instance.Unsubscribe<DamageApplied>(OnDamageApplied);
     }
     #endregion
 
@@ -70,20 +72,17 @@ public class Enemy : Entity
     #endregion
 
     #region Combat / Damage
-    public override void TakeDamage(float amount)
+    // Hit feedback comes from the hit event, which says whether the attack was strong.
+    // Guessing it from the amount stopped working once the streak multiplies damage:
+    // a basic hit at ×4 deals as much as a strong one.
+    private void OnDamageApplied(DamageApplied e)
     {
-        if (CurrentState == EntityState.Dead) return;
+        if (e.target != this || !IsAlive) return;
 
-        base.TakeDamage(amount);
-
-        bool isStrongAttack = amount >= GameConstants.STRONG_DAMAGE;
-        if (CurrentState != EntityState.Dead)
-        {
-            if (isStrongAttack)
-                AnimationHelper.ShowStrongHitShake(transform, SpriteRenderer, hitFlashColor, hitFlashDuration, this);
-            else
-                AnimationHelper.ShowHitFlash(SpriteRenderer, hitFlashColor, hitFlashDuration, this);
-        }
+        if (e.isStrong)
+            AnimationHelper.ShowStrongHitShake(transform, SpriteRenderer, hitFlashColor, hitFlashDuration, this);
+        else
+            AnimationHelper.ShowHitFlash(SpriteRenderer, hitFlashColor, hitFlashDuration, this);
     }
     #endregion
 

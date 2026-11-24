@@ -53,14 +53,22 @@ public struct AttackStartedEvent
     public Entity attacker;
     public bool   isStrong;
     public bool   onBeat;
-    public int    beatIndex; // the beat the press counted for; -1 when off the beat
+    public int    beatIndex;        // the beat the press counted for; -1 when off the beat
+    public int    damageMultiplier; // streak multiplier applied to this attack's hits
 }
 
-/// <summary>The on-beat streak changed. streak == 0 means the combo was reset or spent.</summary>
+/// <summary>Combo progress changed: on-beat hits so far out of `length`. 0 = reset or completed.</summary>
 public struct ComboChangedEvent
 {
-    public int streak;
-    public int streakForStrong;
+    public int progress;
+    public int length;
+}
+
+/// <summary>The streak changed: combos completed in a row, and the damage multiplier it gives.</summary>
+public struct StreakChangedEvent
+{
+    public int completedCombos;
+    public int damageMultiplier;
 }
 
 /// <summary>
@@ -99,14 +107,16 @@ public struct DamageApplied
     public bool   killingBlow;
     public bool   isStrong;
     public bool   onBeat;
+    public int    damageMultiplier; // streak multiplier already included in amount
 
-    public DamageApplied(Entity attacker, Entity target, float amount, bool killingBlow, bool isStrong, bool onBeat)
+    public DamageApplied(Entity attacker, Entity target, float amount, bool killingBlow, bool isStrong, bool onBeat, int damageMultiplier)
     {
-        this.attacker    = attacker;
-        this.target      = target;
-        this.amount      = amount;
-        this.killingBlow = killingBlow;
-        this.isStrong    = isStrong;
-        this.onBeat      = onBeat;
+        this.attacker         = attacker;
+        this.target           = target;
+        this.amount           = amount;
+        this.killingBlow      = killingBlow;
+        this.isStrong         = isStrong;
+        this.onBeat           = onBeat;
+        this.damageMultiplier = damageMultiplier;
     }
 }

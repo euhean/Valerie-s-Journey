@@ -35,6 +35,7 @@ public class Weapon : MonoBehaviour
     private bool windowOpen = false;
     private bool currentAttackIsStrong = false;
     private bool currentAttackOnBeat = false;
+    private int currentDamageMultiplier = 1;
     private readonly List<Entity> hitTargets = new List<Entity>(); // entities hit in the current window
     #endregion
 
@@ -66,11 +67,12 @@ public class Weapon : MonoBehaviour
     /// Starts collecting hits. Enabling the collider here (instead of leaving it on)
     /// makes Unity report enemies that are already overlapping as new contacts.
     /// </summary>
-    public void OpenAttackWindow(bool isStrongAttack, bool onBeat)
+    public void OpenAttackWindow(bool isStrongAttack, bool onBeat, int damageMultiplier)
     {
         windowOpen = true;
         currentAttackIsStrong = isStrongAttack;
         currentAttackOnBeat = onBeat;
+        currentDamageMultiplier = damageMultiplier;
         hitTargets.Clear();
 
         weaponCollider.enabled = true;
@@ -125,9 +127,10 @@ public class Weapon : MonoBehaviour
         if (!other.TryGetComponent<Entity>(out var target)) return;
         if (!target.IsAlive || hitTargets.Contains(target)) return;
 
-        float damage = currentAttackIsStrong
+        float baseDamage = currentAttackIsStrong
             ? (combatConfig != null ? combatConfig.strongDamage : strongDamage)
             : (combatConfig != null ? combatConfig.basicDamage  : basicDamage);
+        float damage = baseDamage * currentDamageMultiplier;
 
         float before = target.Health;
         target.TakeDamage(damage);
@@ -139,10 +142,11 @@ public class Weapon : MonoBehaviour
             amount:      damage,
             killingBlow: !target.IsAlive,
             isStrong:    currentAttackIsStrong,
-            onBeat:      currentAttackOnBeat
+            onBeat:      currentAttackOnBeat,
+            damageMultiplier: currentDamageMultiplier
         ));
 
-        DebugHelper.LogCombat(() => $"[Weapon] Hit {target.name} for {damage} ({before:F1}->{target.Health:F1})");
+        DebugHelper.LogCombat(() => $"[Weapon] Hit {target.name} for {damage} (×{currentDamageMultiplier}, {before:F1}->{target.Health:F1})");
     }
     #endregion
 }

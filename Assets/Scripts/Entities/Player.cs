@@ -50,12 +50,13 @@ public class Player : Entity
 
         base.TakeDamage(amount);
 
-        // Damage feedback: flash sprite and reset combo
+        // Damage feedback: flash sprite. Getting hit ends the streak (the damage multiplier)
+        // but keeps the combo in progress, so a newer player still lands the strong attack.
         if (IsAlive)
             AnimationHelper.ShowHitFlash(SpriteRenderer, GameConstants.PLAYER_DAMAGE_FLASH_COLOR,
                                          GameConstants.PLAYER_DAMAGE_FLASH_DURATION, this);
 
-        attackController.ResetCombo("took damage");
+        attackController.ResetStreak("took damage");
     }
 
     /// <summary>

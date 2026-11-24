@@ -3,8 +3,14 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// Owns attack timing: judges each press against the beat, applies the combo rules,
-/// and opens/closes the weapon's attack window. The Weapon only detects hits.
+/// Owns attack timing: judges each press against the beat, keeps the combo and the
+/// streak, and opens/closes the weapon's attack window. The Weapon only detects hits.
+///
+/// Combo: on-beat hits on consecutive beats. The ComboLength-th (4th) is a strong attack and
+/// completes the combo. Skipping a beat or pressing off the beat sends it back to 0.
+/// Streak: the number of combos completed without breaking it. Every hit, basic or strong,
+/// deals (1 + streak) times its damage. Taking damage, pressing off the beat, or going
+/// StreakTimeoutBeats (8) beats without completing the next combo resets it.
 /// </summary>
 public class PlayerAttackController : MonoBehaviour
 {
@@ -13,8 +19,8 @@ public class PlayerAttackController : MonoBehaviour
     public TimeManager timeManager; // queried for on-beat judgement
 
     [Header("Configs (ScriptableObjects)")]
-    public CombatConfig combatConfig; // comboStreak, attackWindow
-    public BeatConfig beatConfig;     // reset policies
+    public CombatConfig combatConfig; // comboLength, attackWindow
+    public BeatConfig beatConfig;     // combo and streak reset rules
 
     [Header("Weapon (child of the player)")]
     public Weapon weapon;
@@ -49,8 +55,14 @@ public class PlayerAttackController : MonoBehaviour
     private int pausedAtBeat = -1;
 
     private double lastPressDSP = -9999.0;
-    private int onBeatStreak = 0;
-    private int lastOnBeatIndex = -1; // beat index of the latest on-beat press
+
+    private int comboProgress = 0;     // on-beat hits in the current combo, 0..ComboLength-1
+    private int lastOnBeatIndex = -1;  // beat the latest on-beat press counted for
+    private int completedCombos = 0;   // the streak
+    private int lastComboBeat = -1;    // beat on which the latest combo was completed
+
+    /// <summary>Damage factor for the next hit: ×1 without a streak, +1 per completed combo.</summary>
+    public int DamageMultiplier => 1 + completedCombos;
 
     /// <summary>
     /// How long an attack window stays open. Presses are ignored while it is open, so with the
@@ -68,9 +80,10 @@ public class PlayerAttackController : MonoBehaviour
             return Mathf.Clamp(untilNextOnBeatWindow - reactionBuffer, minScaledWindow, maxScaledWindow);
         }
     }
-    private int ComboStreak => combatConfig != null ? combatConfig.comboStreak : GameConstants.COMBO_STREAK_FOR_STRONG;
+    private int ComboLength => combatConfig != null ? combatConfig.comboLength : GameConstants.COMBO_STREAK_FOR_STRONG;
     private int InactivityBeats => beatConfig != null ? beatConfig.resetOnInactivityBeats : 0;
     private bool ResetOnOffBeat => beatConfig == null || beatConfig.resetOnOffBeat;
+    private int StreakTimeoutBeats => beatConfig != null ? beatConfig.streakTimeoutBeats : 8;
     #endregion
 
     #region Unity Lifecycle
@@ -97,22 +110,20 @@ public class PlayerAttackController : MonoBehaviour
     }
     #endregion
 
-    #region Input & Combo
-    // Combo rules, counted in beat indices:
-    // - An on-beat press extends the streak. Reaching ComboStreak makes that attack strong.
-    // - Skipping InactivityBeats or more beats between on-beat presses restarts the streak.
-    // - An off-beat press still attacks, and resets the streak when ResetOnOffBeat is set.
-
+    #region Input, Combo & Streak
     private void HandleBeat(BeatTickEvent e)
     {
         latestBeat = e.beatIndex;
         if (isPaused) return;
 
-        if (onBeatStreak == 0 || InactivityBeats <= 0) return;
+        // When beat N ticks, the on-beat window of beat N-1 has closed (N's is still open),
+        // so N-1 is the latest beat that can no longer be hit, and N the earliest that still can.
+        int lastClosedBeat = e.beatIndex - 1;
 
-        // When beat N ticks, the window of beat N-1 has closed (the window of N is still open).
-        int missedBeats = (e.beatIndex - 1) - lastOnBeatIndex;
-        if (missedBeats >= InactivityBeats) ResetCombo("inactivity");
+        if (comboProgress > 0 && InactivityBeats > 0 && lastClosedBeat - lastOnBeatIndex >= InactivityBeats)
+            ResetCombo("skipped a beat");
+
+        ExpireStreakIfDue(e.beatIndex);
     }
 
     private void HandleBasicPressed(BasicPressedEvent e)
@@ -125,33 +136,65 @@ public class PlayerAttackController : MonoBehaviour
         bool onBeat = timeManager.TryGetBeatAt(e.dspTime, out int beatIndex);
         bool isStrong = false;
 
-        if (onBeat && beatIndex != lastOnBeatIndex) // a second press on the same beat adds nothing
+        if (onBeat)
         {
-            int missedBeats = beatIndex - lastOnBeatIndex - 1;
-            bool streakBroken = InactivityBeats > 0 && missedBeats >= InactivityBeats;
-
-            lastOnBeatIndex = beatIndex;
-            SetStreak(streakBroken ? 1 : onBeatStreak + 1);
-
-            if (onBeatStreak >= ComboStreak)
-            {
-                isStrong = true;
-                SetStreak(0); // the strong attack spends the combo
-            }
+            ExpireStreakIfDue(beatIndex); // a press counted for a beat past the deadline is too late
+            if (beatIndex != lastOnBeatIndex) // a second press on the same beat adds nothing
+                isStrong = AdvanceCombo(beatIndex);
         }
-        else if (!onBeat && ResetOnOffBeat)
+        else if (ResetOnOffBeat)
         {
             ResetCombo("off-beat");
+            ResetStreak("off-beat");
         }
 
-        attackRoutine = StartCoroutine(DoAttackWindow(onBeat, onBeat ? beatIndex : -1, isStrong));
+        // Taken before a strong hit raises the streak: the new multiplier applies from the next hit.
+        int damageMultiplier = DamageMultiplier;
+        if (isStrong) CompleteCombo(beatIndex);
+
+        attackRoutine = StartCoroutine(DoAttackWindow(onBeat, onBeat ? beatIndex : -1, isStrong, damageMultiplier));
     }
 
-    private void SetStreak(int value)
+    /// <summary>Counts an on-beat hit; returns true when it completes the combo (a strong attack).</summary>
+    private bool AdvanceCombo(int beatIndex)
     {
-        if (onBeatStreak == value) return;
-        onBeatStreak = value;
-        EventBus.Instance.Publish(new ComboChangedEvent { streak = value, streakForStrong = ComboStreak });
+        int skippedBeats = beatIndex - lastOnBeatIndex - 1;
+        bool comboBroken = InactivityBeats > 0 && skippedBeats >= InactivityBeats;
+        lastOnBeatIndex = beatIndex;
+
+        SetComboProgress(comboBroken ? 1 : comboProgress + 1);
+        return comboProgress >= ComboLength;
+    }
+
+    private void CompleteCombo(int beatIndex)
+    {
+        SetComboProgress(0); // the strong attack spends the combo
+        lastComboBeat = beatIndex;
+        SetCompletedCombos(completedCombos + 1);
+    }
+
+    /// <summary>
+    /// Resets the streak when a combo completed on beatIndex would come too late: the next
+    /// combo must be completed at most StreakTimeoutBeats beats after the previous one.
+    /// </summary>
+    private void ExpireStreakIfDue(int beatIndex)
+    {
+        if (completedCombos > 0 && beatIndex - lastComboBeat > StreakTimeoutBeats)
+            ResetStreak($"no combo within {StreakTimeoutBeats} beats");
+    }
+
+    private void SetComboProgress(int value)
+    {
+        if (comboProgress == value) return;
+        comboProgress = value;
+        EventBus.Instance.Publish(new ComboChangedEvent { progress = value, length = ComboLength });
+    }
+
+    private void SetCompletedCombos(int value)
+    {
+        if (completedCombos == value) return;
+        completedCombos = value;
+        EventBus.Instance.Publish(new StreakChangedEvent { completedCombos = value, damageMultiplier = DamageMultiplier });
     }
     #endregion
 
@@ -179,11 +222,12 @@ public class PlayerAttackController : MonoBehaviour
     private void SkipPausedBeats(int beats)
     {
         if (lastOnBeatIndex >= 0) lastOnBeatIndex += beats;
+        if (lastComboBeat >= 0) lastComboBeat += beats;
     }
     #endregion
 
     #region Attack Window
-    private IEnumerator DoAttackWindow(bool onBeat, int beatIndex, bool isStrong)
+    private IEnumerator DoAttackWindow(bool onBeat, int beatIndex, bool isStrong, int damageMultiplier)
     {
         // GDD: a strong attack cannot be redirected after it triggers; a basic one can.
         isAimLocked = isStrong;
@@ -192,13 +236,14 @@ public class PlayerAttackController : MonoBehaviour
             scaleBeforeStrongAttack = transform.localScale;
             transform.localScale *= strongAttackScale;
         }
-        weapon.OpenAttackWindow(isStrong, onBeat);
+        weapon.OpenAttackWindow(isStrong, onBeat, damageMultiplier);
         EventBus.Instance.Publish(new AttackStartedEvent
         {
             attacker  = owner,
             isStrong  = isStrong,
             onBeat    = onBeat,
-            beatIndex = beatIndex
+            beatIndex = beatIndex,
+            damageMultiplier = damageMultiplier
         });
 
         yield return new WaitForSeconds(AttackWindow);
@@ -244,10 +289,17 @@ public class PlayerAttackController : MonoBehaviour
         }
     }
 
-    public void ResetCombo(string reason)
+    /// <summary>Ends the streak (the damage multiplier goes back to ×1). The combo in progress is kept.</summary>
+    public void ResetStreak(string reason)
     {
-        if (onBeatStreak != 0) DebugHelper.LogCombat($"[PAC] Combo reset ({reason}).");
-        SetStreak(0);
+        if (completedCombos != 0) DebugHelper.LogCombat($"[PAC] Streak reset ({reason}).");
+        SetCompletedCombos(0);
+    }
+
+    private void ResetCombo(string reason)
+    {
+        if (comboProgress != 0) DebugHelper.LogCombat($"[PAC] Combo reset ({reason}).");
+        SetComboProgress(0);
     }
     #endregion
 }
