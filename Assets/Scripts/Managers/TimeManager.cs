@@ -110,7 +110,12 @@ public class TimeManager : BaseManager
                 nextBeatDSP += SecondsPerBeat;
                 beatFired = true;
 
-                EventBus.Instance.Publish(new BeatTickEvent { beatIndex = lastBeatIndex, dspTime = lastBeatDSP });
+                EventBus.Instance.Publish(new BeatTickEvent
+                {
+                    beatIndex = lastBeatIndex,
+                    dspTime = lastBeatDSP,
+                    onBeatWindow = OnBeatWindow
+                });
             }
 
             // The click for the next beat is handed to the audio system one beat early, so it

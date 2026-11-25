@@ -25,8 +25,9 @@ three planned characters. The full design is in the [Game Design Document](docs/
 - **Enemies**: they chase the player and attack in melee, flash when hit and shake on strong hits.
 - **Level**: a four-walled dungeon room built from a tilemap.
 - **Animation**: Vincent walks in four directions, and his attack animation faces where he aims.
-- **Beat HUD**: four bars light up in time with the beat, green or red when you attack on or off
-  it. A slightly early hit lights the next bar, the beat it counted for.
+- **Beat HUD**: four bars, one per beat of the bar. Each beat lights its bar once: green if you
+  attacked on it, red if you attacked off the beat while waiting for it, yellow if you didn't
+  attack. A slightly early hit lights the coming beat's bar, the beat it counted for.
 - **Game states**: Gameplay, Dialog and Menu. Outside Gameplay the level freezes while input,
   UI and the metronome keep running.
 - **Game over and restart**: dying shows a game-over screen; restart reloads the level.

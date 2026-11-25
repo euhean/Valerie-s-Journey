@@ -40,6 +40,7 @@ public struct BeatTickEvent
 {
     public int beatIndex;
     public double dspTime;
+    public float onBeatWindow; // a press within ± this many seconds of dspTime counts for this beat
 }
 
 // ---- Combat ----

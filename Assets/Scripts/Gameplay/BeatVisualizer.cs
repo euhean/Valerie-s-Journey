@@ -1,30 +1,48 @@
-using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// Beat HUD: bar (beat % bars) lights up when its beat plays. An attack turns the bar of the
-/// beat it counted for green, which can be the NEXT bar when the press was slightly early, and
-/// that bar stays green instead of turning yellow when its beat arrives. An off-beat attack
-/// turns the current bar red. The colours show the combat system's own judgement
-/// (AttackStartedEvent) instead of re-judging the input here.
+/// Beat HUD. Every beat lights its bar (beat number % bar count) exactly once, in one colour:
+/// - green: an attack counted on this beat;
+/// - red:   an off-beat attack was made while waiting for this beat;
+/// - yellow: no attack; shown when the beat's on-beat window closes, since until then a
+///   slightly late press could still make it green.
+/// The lit bar then fades back to the base colour. The colours come from the combat system's own
+/// judgement (AttackStartedEvent), never from judging the input here.
 /// </summary>
 public class BeatVisualizer : MonoBehaviour
 {
     [Header("UI References")]
     public Image[] bars;
-    public Color beatColor = Color.yellow;   // bar lit by the beat itself
+
+    [Header("Colours")]
     public Color baseColor = Color.white;    // idle bar
+    public Color beatColor = Color.yellow;   // the beat passed without an attack
     public Color onBeatColor = Color.green;  // attack landed on the beat
     public Color offBeatColor = Color.red;   // attack was off the beat
+    [Tooltip("Seconds a lit bar takes to fade back to the base colour (real time, so it also fades while the game is paused).")]
     public float flashDuration = 0.3f;
 
-    private int lastTickBeat = -1; // index of the last beat that played
-    private int lastHitBeat = -1;  // index of the last beat an on-beat attack counted for
-    private Coroutine activeFlash;
+    private int lastTickBeat = -1;  // the last beat that played
+    private int lastShownBeat = -1; // the last beat whose bar was lit; each beat is lit once, in order
+    private int pendingBeat = -1;   // a beat that played and is still open for a late on-beat press
+    private double pendingCloseDsp; // when that beat's on-beat window closes
 
-    private void Start()
+    private float[] litAt;   // unscaled time each bar was lit; -infinity when idle
+    private Color[] litColor;
+
+    #region Unity Lifecycle
+    private void Awake()
     {
+        if (bars == null || bars.Length == 0)
+        {
+            DebugHelper.LogError("[BeatVisualizer] No bars assigned. Disabling the beat HUD.");
+            enabled = false; // also skips OnEnable, so nothing subscribes
+            return;
+        }
+
+        litAt = new float[bars.Length];
+        litColor = new Color[bars.Length];
         ResetBars();
     }
 
@@ -42,57 +60,88 @@ public class BeatVisualizer : MonoBehaviour
         EventBus.Instance.Unsubscribe<PlayerDiedEvent>(HandlePlayerDied);
     }
 
+    private void Update()
+    {
+        if (pendingBeat >= 0 && AudioSettings.dspTime >= pendingCloseDsp)
+            ShowPendingBeat();
+
+        // Only fading bars are touched: changing an Image's colour makes the canvas rebuild.
+        float now = Time.unscaledTime;
+        for (int i = 0; i < bars.Length; i++)
+        {
+            if (float.IsNegativeInfinity(litAt[i])) continue; // idle
+
+            float t = (now - litAt[i]) / flashDuration;
+            if (t >= 1f)
+            {
+                bars[i].color = baseColor;
+                litAt[i] = float.NegativeInfinity;
+            }
+            else
+            {
+                bars[i].color = Color.Lerp(litColor[i], baseColor, t);
+            }
+        }
+    }
+    #endregion
+
+    #region Event handlers
     private void HandleBeat(BeatTickEvent e)
     {
         lastTickBeat = e.beatIndex;
-        if (lastHitBeat == e.beatIndex) return; // already hit early: keep it green
-
-        FlashBar(BarFor(e.beatIndex), beatColor);
+        pendingBeat = e.beatIndex;
+        pendingCloseDsp = e.dspTime + e.onBeatWindow;
     }
 
     private void HandleAttackStarted(AttackStartedEvent e)
     {
         if (e.onBeat)
         {
-            lastHitBeat = e.beatIndex;
-            FlashBar(BarFor(e.beatIndex), onBeatColor);
+            Show(e.beatIndex, onBeatColor); // may be the coming beat, when the press was slightly early
         }
         else
         {
-            FlashBar(BarFor(Mathf.Max(lastTickBeat, 0)), offBeatColor);
+            // An off-beat press can't be inside the last beat's window (it would be on the beat),
+            // so it always counts against the beat the player is waiting for.
+            Show(lastTickBeat + 1, offBeatColor);
         }
     }
-
-    private Image BarFor(int beatIndex) => bars[beatIndex % bars.Length];
 
     private void HandlePlayerDied(PlayerDiedEvent _)
     {
-        if (activeFlash != null)
-        {
-            StopCoroutine(activeFlash);
-            activeFlash = null;
-        }
+        pendingBeat = -1;
         ResetBars();
     }
+    #endregion
 
-    private void FlashBar(Image bar, Color flashColor)
+    #region Bars
+    private void ShowPendingBeat()
     {
-        if (activeFlash != null) StopCoroutine(activeFlash);
-        ResetBars();
-        activeFlash = StartCoroutine(FlashCoroutine(bar, flashColor));
+        int beat = pendingBeat;
+        pendingBeat = -1;
+        Show(beat, beatColor); // ignored if an attack already lit it
     }
 
-    private IEnumerator FlashCoroutine(Image bar, Color flashColor)
+    /// <summary>Lights the bar of a beat, unless that beat (or a later one) was already shown.</summary>
+    private void Show(int beat, Color color)
     {
-        bar.color = flashColor;
-        yield return new WaitForSeconds(flashDuration);
-        bar.color = baseColor;
-        activeFlash = null;
+        // A beat still waiting for its window to close is settled first, so beats stay in order.
+        if (pendingBeat >= 0 && pendingBeat < beat) ShowPendingBeat();
+        if (beat <= lastShownBeat) return;
+
+        lastShownBeat = beat;
+        int i = beat % bars.Length;
+        litColor[i] = color;
+        litAt[i] = Time.unscaledTime;
     }
 
     private void ResetBars()
     {
-        foreach (var bar in bars)
-            bar.color = baseColor;
+        for (int i = 0; i < bars.Length; i++)
+        {
+            litAt[i] = float.NegativeInfinity;
+            bars[i].color = baseColor;
+        }
     }
+    #endregion
 }
