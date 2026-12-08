@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 55b40e7ce9df605299889cf44b5498db, type: 3}
   m_Name: BeatConfig
   m_EditorClassIdentifier: 
-  onBeatWindowSec: 0.07
+  onBeatWindowSec: 0.1
   resetOnOffBeat: 1
   resetOnInactivityBeats: 1
   streakTimeoutBeats: 8
