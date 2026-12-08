@@ -20,10 +20,6 @@ public static class GameConstants
     public const float ATTACK_VISUAL_DURATION = 0.2f;
     public const float ATTACK_COOLDOWN = 0.15f;
 
-    // Text display durations
-    public const float TEXT_DURATION = 1f;
-    public const float COMBO_TEXT_DURATION = 1.5f;
-
     // Enemy configuration
     public const float ENEMY_MAX_HEALTH = 40f;
     public const float DEFAULT_MAX_HEALTH = 100f;
@@ -36,13 +32,6 @@ public static class GameConstants
     public const float PLAYER_DEADZONE_ENTER = 0.2f; // Was 0.1 - Safer against drift
     public const float PLAYER_DEADZONE_EXIT = 0.25f; // Was 0.15
     public const float PLAYER_STOP_THRESHOLD = 0.1f;
-
-    // Text display settings
-    public const float TEXT_OFFSET_Y = 1f;
-
-    // Animation/shake settings
-    public const float SHAKE_DURATION_MULTIPLIER = 1f;
-    public const float SHAKE_INTENSITY = 0.1f;
 
     // Visuals that are safe to keep here until moved to VisualConfig
     public static readonly Color WEAPON_ON_DUTY_COLOR = Color.white;
