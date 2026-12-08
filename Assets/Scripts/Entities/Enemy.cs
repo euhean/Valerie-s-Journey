@@ -34,7 +34,6 @@ public class Enemy : Entity
     {  
         base.Awake();
         gameObject.tag = "Enemy";
-        UpdateVisuals();
         SetDutyState(DutyState.OnDuty); // Start enemies on patrol duty
     }
 
@@ -42,6 +41,7 @@ public class Enemy : Entity
     {
         // CRITICAL: Call base.Start() for proper collider configuration
         base.Start();
+        UpdateVisuals(); // in Start: SpriteFlash may not have run its own Awake yet during ours
 
         // A player registered before this enemy existed; later ones arrive via PlayerSpawnedEvent.
         if (playerTarget == null) playerTarget = GameManager.Instance.MainPlayer;
@@ -75,9 +75,9 @@ public class Enemy : Entity
         if (e.target != this || !IsAlive) return;
 
         if (e.isStrong)
-            AnimationHelper.ShowStrongHitShake(transform, SpriteRenderer, hitFlashColor, hitFlashDuration, this);
+            Flash.FlashAndShake(hitFlashColor, hitFlashDuration);
         else
-            AnimationHelper.ShowHitFlash(SpriteRenderer, hitFlashColor, hitFlashDuration, this);
+            Flash.Flash(hitFlashColor, hitFlashDuration);
     }
     #endregion
 
@@ -96,9 +96,7 @@ public class Enemy : Entity
     #region Visuals
     private void UpdateVisuals()
     {
-        if (SpriteRenderer == null) return;
-        AnimationHelper.CancelFlash(SpriteRenderer); // a running hit flash must not restore the old colour
-        SpriteRenderer.color = (CurrentState == EntityState.Alive) ? aliveColor : deadColor;
+        Flash.SetBaseColor(IsAlive ? aliveColor : deadColor);
     }
 
     private void ShowDeathLabel()
@@ -166,7 +164,7 @@ public class Enemy : Entity
         playerTarget.TakeDamage(attackDamage);
         DebugHelper.LogCombat($"{gameObject.name} hit {playerTarget.name} for {attackDamage}: {playerTarget.Health}/{playerTarget.MaxHealth} HP");
 
-        AnimationHelper.ShowHitFlash(SpriteRenderer, hitFlashColor, hitFlashDuration, this);
+        Flash.Flash(hitFlashColor, hitFlashDuration);
     }
 
     /// <summary>
