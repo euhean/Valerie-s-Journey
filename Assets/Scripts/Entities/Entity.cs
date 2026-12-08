@@ -5,6 +5,7 @@ using UnityEngine;
 /// CRITICAL: Manages health, death state, sprite rendering, and collider lifecycle.
 /// Uses duty states to enable/disable entity activity.
 /// </summary>
+[RequireComponent(typeof(SpriteFlash))]
 public abstract class Entity : MonoBehaviour
 {
     #region Types
@@ -32,6 +33,7 @@ public abstract class Entity : MonoBehaviour
     protected SpriteRenderer SpriteRenderer { get; private set; }
     protected BoxCollider2D BoxCollider { get; private set; }
     protected Rigidbody2D Rigidbody { get; private set; }
+    protected SpriteFlash Flash { get; private set; }
     #endregion
 
     #region State queries
@@ -46,6 +48,12 @@ public abstract class Entity : MonoBehaviour
         SpriteRenderer = GetComponent<SpriteRenderer>();
         BoxCollider = GetComponent<BoxCollider2D>();
         Rigidbody = GetComponent<Rigidbody2D>();
+        Flash = GetComponent<SpriteFlash>();
+
+        // RequireComponent only adds SpriteFlash when the entity component is added, so
+        // prefabs made before it existed need it added by hand.
+        if (Flash == null)
+            throw new MissingComponentException($"{name}: add a SpriteFlash component to the prefab.");
 
         Health = maxHealth;
     }
