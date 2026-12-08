@@ -88,7 +88,6 @@ public class Enemy : Entity
         if (CurrentState == EntityState.Dead)
         {
             StopPatrol();
-            ShowDeathLabel();
         }
     }
     #endregion
@@ -97,11 +96,6 @@ public class Enemy : Entity
     private void UpdateVisuals()
     {
         Flash.SetBaseColor(IsAlive ? aliveColor : deadColor);
-    }
-
-    private void ShowDeathLabel()
-    {
-        AnimationHelper.ShowDeath(transform.position);
     }
     #endregion
 
