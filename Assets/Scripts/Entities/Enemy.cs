@@ -48,7 +48,6 @@ public class Enemy : Entity
 
     private void OnEnable()
     {
-        ConfigurePhysicsBody();
         EventBus.Instance.Subscribe<PlayerSpawnedEvent>(OnPlayerSpawned);
         EventBus.Instance.Subscribe<DamageApplied>(OnDamageApplied);
     }
@@ -157,24 +156,6 @@ public class Enemy : Entity
         DebugHelper.LogCombat($"{gameObject.name} hit {playerTarget.name} for {attackDamage}: {playerTarget.Health}/{playerTarget.MaxHealth} HP");
 
         Flash.Flash(hitFlashColor, hitFlashDuration);
-    }
-
-    /// <summary>
-    /// Configure Rigidbody2D properties when the object becomes active so physics settles after Unity finishes its own initialization.
-    /// </summary>
-    private void ConfigurePhysicsBody()
-    {
-        if (Rigidbody != null)
-        {
-            Rigidbody.bodyType = RigidbodyType2D.Kinematic;
-            Rigidbody.linearVelocity = Vector2.zero;
-            Rigidbody.angularVelocity = 0f;
-            Rigidbody.freezeRotation = true;
-        }
-        else
-        {
-            DebugHelper.LogWarning("Enemy: Missing Rigidbody2D component — cannot disable pushback.");
-        }
     }
     #endregion
 }
