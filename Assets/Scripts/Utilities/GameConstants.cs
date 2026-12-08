@@ -2,10 +2,6 @@ using UnityEngine;
 
 public static class GameConstants
 {
-    // Engine / physics tuning (not designer-facing)
-    public const float RIGIDBODY_LINEAR_DAMPING = 0f;    // No damping - we handle velocity manually
-    public const float RIGIDBODY_ANGULAR_DAMPING = 0.1f;  // Minimal angular damping to prevent spinning
-
     public const float CAMERA_SMOOTH_TIME = 0.3f;
     public const float CAMERA_Z_OFFSET = -10f;
 
