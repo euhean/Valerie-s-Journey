@@ -69,6 +69,7 @@ public class UIManager : BaseManager
     {
         if (gameOverScreen != null) return;
 
+        DebugHelper.LogManager($"{e.player.name} died: game over screen.");
         gameOverScreen = Instantiate(gameOverScreenPrefab);
         gameOverShownAt = Time.unscaledTime; // game time stops in Menu
         gameManager.ChangeState(GameManager.GameState.Menu); // freezes the level behind the screen

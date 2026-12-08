@@ -2,8 +2,8 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 
 /// <summary>
-/// Spawns player/enemies at inspector-defined points; publishes spawn events.
-/// Delegates death-screen UI to ComponentHelper (uses CreateFullScreenCanvas / CreateFullScreenPanel / CreateText / CreateButton / SetupUINavigation).
+/// Sets up the level: spawns the player and enemies at inspector-defined points and
+/// publishes spawn events. Restarts or quits when the UI asks for it.
 /// </summary>
 public class LevelManager : BaseManager
 {
@@ -23,7 +23,6 @@ public class LevelManager : BaseManager
 
     #region Private
     bool isRunning = false;
-    private GameObject deathScreenCanvas;
     #endregion
 
     #region Lifecycle
@@ -42,7 +41,8 @@ public class LevelManager : BaseManager
 
     public override void BindEvents()
     {
-        EventBus.Instance?.Subscribe<PlayerDiedEvent>(OnPlayerDied);
+        EventBus.Instance.Subscribe<RestartRequestedEvent>(RestartGame);
+        EventBus.Instance.Subscribe<QuitRequestedEvent>(ExitGame);
     }
 
     public override void StartRuntime()
@@ -86,17 +86,10 @@ public class LevelManager : BaseManager
 
     public override void UnbindEvents()
     {
-        EventBus.Instance?.Unsubscribe<PlayerDiedEvent>(OnPlayerDied);
+        EventBus.Instance.Unsubscribe<RestartRequestedEvent>(RestartGame);
+        EventBus.Instance.Unsubscribe<QuitRequestedEvent>(ExitGame);
     }
 
-    #endregion
-
-    #region Events
-    private void OnPlayerDied(PlayerDiedEvent e)
-    {
-        DebugHelper.LogManager($"{e.player.name} died: game over screen.");
-        ShowDeathScreen();
-    }
     #endregion
 
     #region Spawning
@@ -172,40 +165,14 @@ public class LevelManager : BaseManager
     }
     #endregion
 
-    #region Death Screen (delegates to ComponentHelper)
-    private void ShowDeathScreen()
-    {
-        if (deathScreenCanvas != null) return; // Already showing
-
-        // Use ComponentHelper to create the UI (your helper defines these exact APIs)
-        GameObject canvasGO = ComponentHelper.CreateFullScreenCanvas("DeathScreenCanvas");
-
-        Color backgroundColor = new Color(0, 0, 0, 0.8f); // Semi-transparent black
-        GameObject panelGO = ComponentHelper.CreateFullScreenPanel(canvasGO, "DeathPanel", backgroundColor);
-
-        ComponentHelper.CreateText(panelGO, "DeathTitle", "GAME OVER", 48, Color.red,
-            TextAnchor.MiddleCenter, new Vector2(0, 0.6f), new Vector2(1, 0.8f));
-
-        Color buttonColor = new Color(0.3f, 0.3f, 0.3f, 0.9f);
-        ComponentHelper.CreateButton(panelGO, "RestartButton", "RESTART", buttonColor,
-            new Vector2(0.2f, 0.3f), new Vector2(0.4f, 0.4f), RestartGame);
-
-        ComponentHelper.CreateButton(panelGO, "ExitButton", "EXIT", buttonColor,
-            new Vector2(0.6f, 0.3f), new Vector2(0.8f, 0.4f), ExitGame);
-
-        ComponentHelper.SetupUINavigation(panelGO);
-
-        deathScreenCanvas = canvasGO;
-        gameManager.ChangeState(GameManager.GameState.Menu); // freezes the level behind the screen
-    }
-
-    private void RestartGame()
+    #region Restart / quit (requested from the UI)
+    private void RestartGame(RestartRequestedEvent e)
     {
         DebugHelper.LogManager("Restarting game...");
         SceneManager.LoadScene(SceneManager.GetActiveScene().name);
     }
 
-    private void ExitGame()
+    private void ExitGame(QuitRequestedEvent e)
     {
         DebugHelper.LogManager("Exiting game...");
     #if UNITY_EDITOR
