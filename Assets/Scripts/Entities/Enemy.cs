@@ -7,8 +7,8 @@ using UnityEngine;
 /// </summary>
 public class Enemy : Entity
 {
-    private static WaitForSeconds _waitForSeconds0_25 = new(0.25f);
-    private static WaitForSeconds _waitForSeconds1_0 = new(1.0f);
+    private static readonly WaitForSeconds waitForTarget = new(1.0f);
+    private static readonly WaitForFixedUpdate waitForFixedUpdate = new();
     
     #region Inspector: Visuals
     [Header("Enemy Visual Settings")]
@@ -21,10 +21,10 @@ public class Enemy : Entity
     #region Inspector: Patrol / Combat
     [Header("Patrol / Combat")]
     public Player playerTarget;
-    public float patrolSpeed   = 1.5f;
+    public float patrolSpeed   = 0.75f;
     public float attackRange   = 0.6f;
     public float attackDamage  = 8f;
-    public float attackCooldown = 1.0f;
+    public float attackCooldown = 2.5f;
     private Coroutine patrolCoroutine;
     private float lastAttackTime = -999f;
     #endregion
@@ -36,18 +36,6 @@ public class Enemy : Entity
         gameObject.tag = "Enemy";
         UpdateVisuals();
         SetDutyState(DutyState.OnDuty); // Start enemies on patrol duty
-
-        if (Rigidbody != null)
-        {
-            Rigidbody.bodyType = RigidbodyType2D.Kinematic;
-            Rigidbody.linearVelocity = Vector2.zero;
-            Rigidbody.angularVelocity = 0f;
-            Rigidbody.freezeRotation = true;
-        }
-        else
-        {
-            DebugHelper.LogWarning("Enemy: Missing Rigidbody2D component — cannot disable pushback.");
-        }
     }
 
     protected override void Start()
@@ -55,19 +43,22 @@ public class Enemy : Entity
         // CRITICAL: Call base.Start() for proper collider configuration
         base.Start();
 
-        if (SpriteRenderer != null)
-            DebugHelper.LogState(() => $"Enemy '{gameObject.name}' using sprite '{SpriteRenderer.sprite?.name ?? "<missing sprite>"}'.");
-        else
-            DebugHelper.LogState(() => $"Enemy '{gameObject.name}' missing SpriteRenderer reference.");
-
-        playerTarget ??= GameManager.Instance?.MainPlayer ?? FindFirstObjectByType<Player>();
+        // A player registered before this enemy existed; later ones arrive via PlayerSpawnedEvent.
+        if (playerTarget == null) playerTarget = GameManager.Instance.MainPlayer;
         StartPatrol();
-        EventBus.Instance.Subscribe<PlayerSpawnedEvent>(OnPlayerSpawned);
     }
 
-    private void OnDestroy()
+    private void OnEnable()
+    {
+        ConfigurePhysicsBody();
+        EventBus.Instance.Subscribe<PlayerSpawnedEvent>(OnPlayerSpawned);
+        EventBus.Instance.Subscribe<DamageApplied>(OnDamageApplied);
+    }
+
+    private void OnDisable()
     {
         EventBus.Instance.Unsubscribe<PlayerSpawnedEvent>(OnPlayerSpawned);
+        EventBus.Instance.Unsubscribe<DamageApplied>(OnDamageApplied);
     }
     #endregion
 
@@ -76,20 +67,17 @@ public class Enemy : Entity
     #endregion
 
     #region Combat / Damage
-    public override void TakeDamage(float amount)
+    // Hit feedback comes from the hit event, which says whether the attack was strong.
+    // Guessing it from the amount stopped working once the streak multiplies damage:
+    // a basic hit at ×4 deals as much as a strong one.
+    private void OnDamageApplied(DamageApplied e)
     {
-        if (CurrentState == EntityState.Dead) return;
+        if (e.target != this || !IsAlive) return;
 
-        base.TakeDamage(amount);
-
-        bool isStrongAttack = amount >= GameConstants.STRONG_DAMAGE;
-        if (CurrentState != EntityState.Dead)
-        {
-            if (isStrongAttack)
-                AnimationHelper.ShowStrongHitShake(transform, SpriteRenderer, hitFlashColor, hitFlashDuration, this);
-            else
-                AnimationHelper.ShowHitFlash(SpriteRenderer, hitFlashColor, hitFlashDuration, this);
-        }
+        if (e.isStrong)
+            AnimationHelper.ShowStrongHitShake(transform, SpriteRenderer, hitFlashColor, hitFlashDuration, this);
+        else
+            AnimationHelper.ShowHitFlash(SpriteRenderer, hitFlashColor, hitFlashDuration, this);
     }
     #endregion
 
@@ -100,7 +88,6 @@ public class Enemy : Entity
         if (CurrentState == EntityState.Dead)
         {
             StopPatrol();
-            DebugHelper.LogState(() => $"{gameObject.name} is now off duty (static)");
             ShowDeathLabel();
         }
     }
@@ -110,8 +97,8 @@ public class Enemy : Entity
     private void UpdateVisuals()
     {
         if (SpriteRenderer == null) return;
+        AnimationHelper.CancelFlash(SpriteRenderer); // a running hit flash must not restore the old colour
         SpriteRenderer.color = (CurrentState == EntityState.Alive) ? aliveColor : deadColor;
-        DebugHelper.LogState(() => $"Enemy '{gameObject.name}' color set to {SpriteRenderer.color} (alive={aliveColor}, dead={deadColor})");
     }
 
     private void ShowDeathLabel()
@@ -140,24 +127,11 @@ public class Enemy : Entity
 
         while (CurrentDutyState == DutyState.OnDuty && CurrentState == EntityState.Alive)
         {
-            // Check if target is missing or dead
+            // No living target: idle until PlayerSpawnedEvent hands us one.
             if (playerTarget == null || !playerTarget.IsAlive)
             {
-                // Try to refresh target from GameManager
-                playerTarget = GameManager.Instance?.MainPlayer;
-                
-                // If still null or dead, try search
-                if (playerTarget == null || !playerTarget.IsAlive)
-                {
-                    playerTarget = FindFirstObjectByType<Player>();
-                }
-
-                // If still invalid, wait longer to avoid performance spam
-                if (playerTarget == null || !playerTarget.IsAlive)
-                {
-                    yield return _waitForSeconds1_0;
-                    continue;
-                }
+                yield return waitForTarget;
+                continue;
             }
 
             Vector2 toTarget = playerTarget.transform.position - transform.position;
@@ -166,7 +140,7 @@ public class Enemy : Entity
             if (distance > attackRange)
             {
                 Vector2 dir = toTarget.normalized;
-                Vector2 next = Rigidbody.position + dir * (patrolSpeed * Time.deltaTime);
+                Vector2 next = Rigidbody.position + dir * (patrolSpeed * Time.fixedDeltaTime);
                 Rigidbody.MovePosition(next);
             }
             else
@@ -174,7 +148,8 @@ public class Enemy : Entity
                 TryAttack();
             }
 
-            yield return null;
+            // MovePosition is applied on the physics step, so the loop runs once per step.
+            yield return waitForFixedUpdate;
         }
 
         patrolCoroutine = null;
@@ -182,15 +157,34 @@ public class Enemy : Entity
 
     private void TryAttack()
     {
-        if (playerTarget == null) return;
+        if (playerTarget == null || !playerTarget.IsAlive) return;
+
         if (Time.time - lastAttackTime < attackCooldown) return;
 
         lastAttackTime = Time.time;
 
         playerTarget.TakeDamage(attackDamage);
-        DebugHelper.LogCombat($"{gameObject.name} hit {playerTarget.name} for {attackDamage} damage");
+        DebugHelper.LogCombat($"{gameObject.name} hit {playerTarget.name} for {attackDamage}: {playerTarget.Health}/{playerTarget.MaxHealth} HP");
 
         AnimationHelper.ShowHitFlash(SpriteRenderer, hitFlashColor, hitFlashDuration, this);
+    }
+
+    /// <summary>
+    /// Configure Rigidbody2D properties when the object becomes active so physics settles after Unity finishes its own initialization.
+    /// </summary>
+    private void ConfigurePhysicsBody()
+    {
+        if (Rigidbody != null)
+        {
+            Rigidbody.bodyType = RigidbodyType2D.Kinematic;
+            Rigidbody.linearVelocity = Vector2.zero;
+            Rigidbody.angularVelocity = 0f;
+            Rigidbody.freezeRotation = true;
+        }
+        else
+        {
+            DebugHelper.LogWarning("Enemy: Missing Rigidbody2D component — cannot disable pushback.");
+        }
     }
     #endregion
 }

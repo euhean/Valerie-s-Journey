@@ -72,7 +72,6 @@ public abstract class Entity : MonoBehaviour
         if (!IsAlive) return;
 
         Health = Mathf.Max(0, Health - amount);
-        DebugHelper.LogState(() => $"{gameObject.name} took {amount} dmg, health: {Health}/{maxHealth}");
 
         if (Health <= 0)
             Die();
@@ -91,7 +90,6 @@ public abstract class Entity : MonoBehaviour
     protected virtual void Die()
     {
         if (!IsAlive) return;
-        DebugHelper.LogState(() => $"{gameObject.name} died!");
         SetDutyState(DutyState.OffDuty);
         ChangeState(EntityState.Dead);
     }
@@ -105,7 +103,6 @@ public abstract class Entity : MonoBehaviour
     public virtual void SetDutyState(DutyState newState)
     {
         if (dutyState == newState) return;
-        DebugHelper.LogState(() => $"{gameObject.name} state changed from {dutyState} to {newState}");
         dutyState = newState;
     }
 
@@ -114,7 +111,6 @@ public abstract class Entity : MonoBehaviour
         if (currentState == newState) return;
         var oldState = currentState;
         currentState = newState;
-        DebugHelper.LogState(() => $"{gameObject.name} state changed from {oldState} to {newState}");
         OnStateChanged(oldState, newState);
     }
 

@@ -15,7 +15,6 @@ public class DialogManager : BaseManager
 
     private DialogueNode[] dialogueNodes;
     private int currentNodeIndex = 0;
-    public InputManager inputManager;
     private bool dialogueActive = false;
     private bool eventBound = false;
 
@@ -23,17 +22,12 @@ public class DialogManager : BaseManager
     public override void Configure(GameManager gm)
     {
         base.Configure(gm);
-        inputManager ??= GetComponent<InputManager>();
-        Debug.Log("DialogManager: Configured.");
     }
 
     public override void Initialize()
     {
         LoadDialogueFromJSON();
         dialoguePanel.SetActive(false);
-
-        if (dialogueNodes.Length > 0)
-            ShowDialogueNode(0);
     }
 
     public override void BindEvents()
@@ -41,7 +35,12 @@ public class DialogManager : BaseManager
         // No se suscribe aquí - espera a que el diálogo se active
     }
 
-    public override void StartRuntime() { }
+    // The scene's dialogue opens when the level starts.
+    public override void StartRuntime()
+    {
+        if (dialogueNodes.Length > 0)
+            ShowDialogueNode(0);
+    }
     public override void StopRuntime() { }
 
     public override void UnbindEvents()
@@ -49,15 +48,6 @@ public class DialogManager : BaseManager
         UnsubscribeFromInput();
     }
 
-    public override void Teardown()
-    {
-        EndDialogue();
-    }
-
-    private void OnDisable()
-    {
-        Teardown();
-    }
     #endregion
 
     #region Dialogue Methods
@@ -79,6 +69,7 @@ public class DialogManager : BaseManager
         var node = dialogueNodes[index];
         dialoguePanel.SetActive(true);
         dialogueActive = true;
+        gameManager.ChangeState(GameManager.GameState.Dialog); // pauses the fight while the dialogue is open
 
         // Suscribirse al input solo cuando el diálogo se activa
         SubscribeToInput();
@@ -101,30 +92,19 @@ public class DialogManager : BaseManager
 
     private void SubscribeToInput()
     {
-        if (eventBound) return; // Evita doble suscripción
-
-        if (inputManager == null)
-            inputManager = GameManager.Instance.inputManager;
-
-        if (inputManager != null)
-        {
-            inputManager.OnSubmitPressed += NextNode;
-            eventBound = true;
-            Debug.Log("DialogManager: Suscrito al evento de submit.");
-        }
+        if (eventBound) return;
+        EventBus.Instance.Subscribe<SubmitPressedEvent>(OnSubmitPressed);
+        eventBound = true;
     }
 
     private void UnsubscribeFromInput()
     {
         if (!eventBound) return;
-
-        if (inputManager != null)
-        {
-            inputManager.OnSubmitPressed -= NextNode;
-            eventBound = false;
-            Debug.Log("DialogManager: Desuscrito del evento de submit.");
-        }
+        EventBus.Instance.Unsubscribe<SubmitPressedEvent>(OnSubmitPressed);
+        eventBound = false;
     }
+
+    private void OnSubmitPressed(SubmitPressedEvent _) => NextNode();
 
     public void NextNode()
     {
@@ -152,6 +132,7 @@ public class DialogManager : BaseManager
         portraitImage.gameObject.SetActive(false);
         dialogueActive = false;
         currentNodeIndex = 0;
+        gameManager.ChangeState(GameManager.GameState.Gameplay);
     }
     #endregion
 

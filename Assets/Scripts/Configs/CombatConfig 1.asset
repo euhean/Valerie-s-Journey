@@ -14,5 +14,5 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   basicDamage: 5
   strongDamage: 20
-  comboStreak: 4
+  comboLength: 4
   attackWindow: 0.2

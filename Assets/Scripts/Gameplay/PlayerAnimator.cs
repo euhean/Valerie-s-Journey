@@ -1,142 +1,124 @@
-using UnityEngine;
 using System.Collections;
+using UnityEngine;
 
-[RequireComponent(typeof(Animator), typeof(Rigidbody2D))]
+/// <summary>
+/// Drives the player's Animator: idle and four-way movement from the rigidbody's velocity,
+/// and a four-way attack animation, facing the aim direction, for every attack the combat
+/// system accepts (AttackStartedEvent).
+/// </summary>
+[RequireComponent(typeof(Animator), typeof(Rigidbody2D), typeof(PlayerMover2D))]
 public class PlayerAnimator : MonoBehaviour
 {
-    [Header("Movement States (Animator State Names)")]
-    [SerializeField] private string idleState = "Player_idle_";
-    [SerializeField] private string moveRightState = "Player_right_";
-    [SerializeField] private string moveLeftState = "Player_left_";
-    [SerializeField] private string moveUpState = "Player_up_";
-    [SerializeField] private string moveDownState = "Player_down_";
-
-    [Header("Attack States (Animator State Names)")]
-    [SerializeField] private string attackRightState = "Player_hit_right"; // Matches file list convention roughly
-    [SerializeField] private string attackLeftState = "Player_hit_left_";
-    [SerializeField] private string attackUpState = "Player_hit_up_";
-    [SerializeField] private string attackDownState = "Player_hit_down_";
-
     [Header("Settings")]
-    [SerializeField] private float velocityThreshold = 0.1f;
-    [Tooltip("How long the attack animation overrides movement (Frame Buffer)")]
-    [SerializeField] private float attackDuration = 0.25f; 
+    [SerializeField] private float moveThreshold = 0.1f;
+    [Tooltip("How long the attack animation overrides the movement animation.")]
+    [SerializeField] private float attackDuration = 0.25f;
+
+    [Header("Idle State")]
+    [SerializeField] private string idleState = "Player_idle_";
+
+    [Header("Movement States")]
+    [SerializeField] private string moveRight = "Player_right_";
+    [SerializeField] private string moveLeft = "Player_left_";
+    [SerializeField] private string moveUp = "Player_up_";
+    [SerializeField] private string moveDown = "Player_down_";
+
+    [Header("Attack States")]
+    [SerializeField] private string attackRight = "Player_hit_right";
+    [SerializeField] private string attackLeft = "Player_hit_left_";
+    [SerializeField] private string attackUp = "Player_hit_up_";
+    [SerializeField] private string attackDown = "Player_hit_down_";
 
     private Animator animator;
     private Rigidbody2D rb;
-    private InputManager inputManager;
-    
+    private PlayerMover2D mover;
+    private Entity owner;
+
     private string currentState;
     private bool isAttacking;
-    private Vector2 lastDirection = Vector2.down; // Default facing
+    private Vector2 facingDir = Vector2.down; // last cardinal movement direction
 
     private void Awake()
     {
         animator = GetComponent<Animator>();
         rb = GetComponent<Rigidbody2D>();
+        mover = GetComponent<PlayerMover2D>();
+        owner = GetComponent<Entity>();
     }
 
-    private void Start()
+    private void OnEnable()
     {
-        // Subscribe to input via GameManager
-        inputManager = GameManager.Instance?.inputManager;
-        if (inputManager != null)
-        {
-            inputManager.OnBasicPressedDSP += HandleAttackInput;
-        }
-        else
-        {
-            DebugHelper.LogWarning("[PlayerAnimator] InputManager not found in GameManager.");
-        }
+        EventBus.Instance.Subscribe<AttackStartedEvent>(HandleAttackStarted);
     }
 
-    private void OnDestroy()
+    private void OnDisable()
     {
-        if (inputManager != null)
-        {
-            inputManager.OnBasicPressedDSP -= HandleAttackInput;
-        }
+        EventBus.Instance.Unsubscribe<AttackStartedEvent>(HandleAttackStarted);
+        isAttacking = false; // Unity stops this component's coroutines on disable
     }
 
-    private void HandleAttackInput(double dspTime)
+    private void Update()
     {
-        // Restart routine to allow "mashing" to reset the buffer window if desired
-        if (isAttacking) StopCoroutine(nameof(AttackRoutine));
-        StartCoroutine(nameof(AttackRoutine));
+        // An attack animation plays to the end before movement takes over again.
+        if (isAttacking) return;
+
+        Vector2 vel = rb.linearVelocity;
+        bool isMoving = vel.sqrMagnitude > moveThreshold * moveThreshold;
+
+        // Facing snaps to the dominant axis, so diagonals pick one of the four animations.
+        if (isMoving)
+            facingDir = ToCardinal(vel);
+
+        PlayAnimation(isMoving ? MoveState(facingDir) : idleState);
+    }
+
+    // Plays only for attacks the combat system accepted, not for every button press.
+    private void HandleAttackStarted(AttackStartedEvent e)
+    {
+        if (e.attacker != owner || isAttacking) return;
+        StartCoroutine(AttackRoutine());
     }
 
     private IEnumerator AttackRoutine()
     {
         isAttacking = true;
 
-        // Determine direction for attack
-        // If moving, use current velocity. If idle, use lastDirection.
-        Vector2 velocity = rb.linearVelocity;
-        Vector2 dir = velocity.sqrMagnitude > velocityThreshold * velocityThreshold 
-            ? velocity.normalized 
-            : lastDirection;
-
-        // Determine state based on direction
-        string attackState = attackDownState;
-        
-        // Priority: X axis > Y axis (matches movement logic)
-        if (Mathf.Abs(dir.x) > Mathf.Abs(dir.y))
-        {
-            attackState = dir.x > 0 ? attackRightState : attackLeftState;
-        }
-        else
-        {
-            attackState = dir.y > 0 ? attackUpState : attackDownState;
-        }
-
-        PlayState(attackState);
+        // The swing faces where the weapon points; before the first aim input, where the player faces.
+        Vector2 attackDir = mover.AimDirection == Vector2.zero ? facingDir : mover.AimDirection;
+        PlayAnimation(AttackState(ToCardinal(attackDir)));
 
         yield return new WaitForSeconds(attackDuration);
 
-        isAttacking = false;
-        // Next Update() will resume movement animation
+        isAttacking = false; // the next Update switches back to idle/movement
     }
 
-    private void Update()
+    private static Vector2 ToCardinal(Vector2 dir)
     {
-        if (animator == null || rb == null) return;
-
-        Vector2 velocity = rb.linearVelocity;
-
-        // Always track last direction when moving, so we know where to attack when stopped
-        if (velocity.sqrMagnitude > velocityThreshold * velocityThreshold)
-        {
-            lastDirection = velocity.normalized;
-        }
-
-        // If attacking, do not update movement state (lock animation)
-        if (isAttacking) return;
-
-        string newState = currentState;
-
-        // Movement Logic
-        if (velocity.sqrMagnitude < velocityThreshold * velocityThreshold)
-        {
-            newState = idleState;
-        }
-        else if (Mathf.Abs(velocity.x) > velocityThreshold) // X priority
-        {
-            newState = velocity.x > 0 ? moveRightState : moveLeftState;
-        }
-        else
-        {
-            newState = velocity.y > 0 ? moveUpState : moveDownState;
-        }
-
-        PlayState(newState);
+        if (Mathf.Abs(dir.x) > Mathf.Abs(dir.y))
+            return dir.x > 0f ? Vector2.right : Vector2.left;
+        return dir.y > 0f ? Vector2.up : Vector2.down;
     }
 
-    private void PlayState(string newState)
+    private string MoveState(Vector2 cardinal)
     {
-        if (newState != currentState)
-        {
-            animator.Play(newState);
-            currentState = newState;
-        }
+        if (cardinal == Vector2.right) return moveRight;
+        if (cardinal == Vector2.left) return moveLeft;
+        if (cardinal == Vector2.up) return moveUp;
+        return moveDown;
+    }
+
+    private string AttackState(Vector2 cardinal)
+    {
+        if (cardinal == Vector2.right) return attackRight;
+        if (cardinal == Vector2.left) return attackLeft;
+        if (cardinal == Vector2.up) return attackUp;
+        return attackDown;
+    }
+
+    private void PlayAnimation(string newState)
+    {
+        if (currentState == newState) return; // don't restart the clip that is already playing
+        animator.Play(newState);
+        currentState = newState;
     }
 }

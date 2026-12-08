@@ -1,159 +1,147 @@
 using UnityEngine;
 using UnityEngine.UI;
-using System.Collections;
 
+/// <summary>
+/// Beat HUD. Every beat lights its bar (beat number % bar count) exactly once, in one colour:
+/// - green: an attack counted on this beat;
+/// - red:   an off-beat attack was made while waiting for this beat;
+/// - yellow: no attack; shown when the beat's on-beat window closes, since until then a
+///   slightly late press could still make it green.
+/// The lit bar then fades back to the base colour. The colours come from the combat system's own
+/// judgement (AttackStartedEvent), never from judging the input here.
+/// </summary>
 public class BeatVisualizer : MonoBehaviour
 {
     [Header("UI References")]
-    public Image[] bars; // las 4 barras
-    public Color beatColor = Color.yellow;   // color cuando "golpea" el beat (solo música)
-    public Color baseColor = Color.white;    // color normal
-    public Color onBeatColor = Color.green;  // color cuando input es ON-BEAT (ACIERTO)
-    public Color offBeatColor = Color.red;   // color cuando input es OFF-BEAT (FALLO)
+    public Image[] bars;
+
+    [Header("Colours")]
+    public Color baseColor = Color.white;    // idle bar
+    public Color beatColor = Color.yellow;   // the beat passed without an attack
+    public Color onBeatColor = Color.green;  // attack landed on the beat
+    public Color offBeatColor = Color.red;   // attack was off the beat
+    [Tooltip("Seconds a lit bar takes to fade back to the base colour (real time, so it also fades while the game is paused).")]
     public float flashDuration = 0.3f;
 
-    private TimeManager timeManager;
-    private InputManager inputManager;
-    private int currentBar = 0;
-    private bool inputProcessedThisFrame = false;
-    private Coroutine activeCoroutine; // Guarda la corrutina activa
-    private bool isPaused = false;
+    private int lastTickBeat = -1;  // the last beat that played
+    private int lastShownBeat = -1; // the last beat whose bar was lit; each beat is lit once, in order
+    private int pendingBeat = -1;   // a beat that played and is still open for a late on-beat press
+    private double pendingCloseDsp; // when that beat's on-beat window closes
 
-    [System.Obsolete]
-    private void Start()
+    private float[] litAt;   // unscaled time each bar was lit; -infinity when idle
+    private Color[] litColor;
+
+    #region Unity Lifecycle
+    private void Awake()
     {
-        timeManager = FindObjectOfType<TimeManager>();
-        inputManager = FindObjectOfType<InputManager>();
-
-        // Suscribirse a los eventos
-        if (timeManager != null)
-            timeManager.OnBeat += HandleBeat;
-
-        if (inputManager != null)
-            inputManager.OnBasicPressedDSP += HandleInput;
-
-        // Inicializar barras con color base
-        foreach (var bar in bars)
-            bar.color = baseColor;
-    }
-
-    private void OnDestroy()
-    {
-        // Desuscribirse de los eventos
-        if (timeManager != null)
-            timeManager.OnBeat -= HandleBeat;
-
-        if (inputManager != null)
-            inputManager.OnBasicPressedDSP -= HandleInput;
-    }
-
-    /// <summary>
-    /// Se ejecuta cada vez que hay un beat en la música
-    /// </summary>
-    private void HandleBeat(int beatIndex)
-    {
-        if (isPaused || bars.Length == 0) return;
-
-        // Si no presionaste nada en el beat anterior, la barra actual se pone ROJA (fallo)
-        if (!inputProcessedThisFrame)
+        if (bars == null || bars.Length == 0)
         {
-            FlashBar(bars[currentBar], offBeatColor);
-            Debug.Log($"✗ FALLO: No presionaste en el beat - Barra[{currentBar}] en ROJO");
-        }
-
-        // Pasar a la siguiente barra
-        currentBar = (currentBar + 1) % bars.Length;
-
-        // La nueva barra se pone AMARILLA
-        FlashBar(bars[currentBar], beatColor);
-
-        // Resetea el flag de input para permitir nuevo input en el siguiente beat
-        inputProcessedThisFrame = false;
-    }
-
-    /// <summary>
-    /// Se ejecuta cuando el jugador presiona el botón Basic Action
-    /// Solo procesa UN input por beat
-    /// </summary>
-    private void HandleInput(double dspTime)
-    {
-        if (isPaused || timeManager == null || bars.Length == 0)
-            return;
-
-        // Si ya procesamos un input en este beat, ignora los demás
-        if (inputProcessedThisFrame)
-        {
-            Debug.Log("⚠️ Input ignorado: Ya hay un input procesado en este beat");
+            DebugHelper.LogError("[BeatVisualizer] No bars assigned. Disabling the beat HUD.");
+            enabled = false; // also skips OnEnable, so nothing subscribes
             return;
         }
 
-        // Verificar si el input está dentro de la ventana "on beat"
-        bool onBeat = timeManager.IsOnBeat(dspTime);
-
-        // Elegir color según si fue on-beat u off-beat
-        Color colorToFlash = onBeat ? onBeatColor : offBeatColor;
-        string resultText = onBeat ? "✓ ACIERTO (ON-BEAT)" : "✗ FALLO (OFF-BEAT)";
-
-        // Cambiar la barra actual al color del resultado
-        FlashBar(bars[currentBar], colorToFlash);
-
-        // Marcar que ya procesamos un input en este beat
-        inputProcessedThisFrame = true;
-
-        // Debug
-        Debug.Log($"{resultText} - DSP: {dspTime:F4}");
+        litAt = new float[bars.Length];
+        litColor = new Color[bars.Length];
+        ResetBars();
     }
 
-    /// <summary>
-    /// Ejecuta un flash de color en una barra (detiene cualquier corrutina anterior)
-    /// </summary>
-    private void FlashBar(Image bar, Color flashColor)
+    private void OnEnable()
     {
-        if (isPaused || bar == null) return;
-        // Detener la corrutina anterior si existe
-        if (activeCoroutine != null)
-            StopCoroutine(activeCoroutine);
-
-        // Resetear todos los colores a blanco primero
-        foreach (var b in bars)
-            b.color = baseColor;
-
-        // Iniciar la nueva corrutina
-        activeCoroutine = StartCoroutine(FlashCoroutine(bar, flashColor));
+        EventBus.Instance.Subscribe<BeatTickEvent>(HandleBeat);
+        EventBus.Instance.Subscribe<AttackStartedEvent>(HandleAttackStarted);
+        EventBus.Instance.Subscribe<PlayerDiedEvent>(HandlePlayerDied);
     }
 
-    /// <summary>
-    /// Corrutina que anima el flash de color
-    /// </summary>
-    private IEnumerator FlashCoroutine(Image bar, Color flashColor)
+    private void OnDisable()
     {
-        bar.color = flashColor;
-        yield return new WaitForSeconds(flashDuration);
-        bar.color = baseColor;
+        EventBus.Instance.Unsubscribe<BeatTickEvent>(HandleBeat);
+        EventBus.Instance.Unsubscribe<AttackStartedEvent>(HandleAttackStarted);
+        EventBus.Instance.Unsubscribe<PlayerDiedEvent>(HandlePlayerDied);
     }
 
-    /// <summary>
-    /// Allows external systems (GameManager) to pause all visual updates, e.g., after player death.
-    /// </summary>
-    public void SetPaused(bool paused)
+    private void Update()
     {
-        isPaused = paused;
-        if (paused)
+        if (pendingBeat >= 0 && AudioSettings.dspTime >= pendingCloseDsp)
+            ShowPendingBeat();
+
+        // Only fading bars are touched: changing an Image's colour makes the canvas rebuild.
+        float now = Time.unscaledTime;
+        for (int i = 0; i < bars.Length; i++)
         {
-            if (activeCoroutine != null)
-            {
-                StopCoroutine(activeCoroutine);
-                activeCoroutine = null;
-            }
+            if (float.IsNegativeInfinity(litAt[i])) continue; // idle
 
-            if (bars != null)
+            float t = (now - litAt[i]) / flashDuration;
+            if (t >= 1f)
             {
-                foreach (var bar in bars)
-                {
-                    if (bar != null)
-                        bar.color = baseColor;
-                }
+                bars[i].color = baseColor;
+                litAt[i] = float.NegativeInfinity;
+            }
+            else
+            {
+                bars[i].color = Color.Lerp(litColor[i], baseColor, t);
             }
         }
     }
+    #endregion
+
+    #region Event handlers
+    private void HandleBeat(BeatTickEvent e)
+    {
+        lastTickBeat = e.beatIndex;
+        pendingBeat = e.beatIndex;
+        pendingCloseDsp = e.dspTime + e.onBeatWindow;
+    }
+
+    private void HandleAttackStarted(AttackStartedEvent e)
+    {
+        if (e.onBeat)
+        {
+            Show(e.beatIndex, onBeatColor); // may be the coming beat, when the press was slightly early
+        }
+        else
+        {
+            // An off-beat press can't be inside the last beat's window (it would be on the beat),
+            // so it always counts against the beat the player is waiting for.
+            Show(lastTickBeat + 1, offBeatColor);
+        }
+    }
+
+    private void HandlePlayerDied(PlayerDiedEvent _)
+    {
+        pendingBeat = -1;
+        ResetBars();
+    }
+    #endregion
+
+    #region Bars
+    private void ShowPendingBeat()
+    {
+        int beat = pendingBeat;
+        pendingBeat = -1;
+        Show(beat, beatColor); // ignored if an attack already lit it
+    }
+
+    /// <summary>Lights the bar of a beat, unless that beat (or a later one) was already shown.</summary>
+    private void Show(int beat, Color color)
+    {
+        // A beat still waiting for its window to close is settled first, so beats stay in order.
+        if (pendingBeat >= 0 && pendingBeat < beat) ShowPendingBeat();
+        if (beat <= lastShownBeat) return;
+
+        lastShownBeat = beat;
+        int i = beat % bars.Length;
+        litColor[i] = color;
+        litAt[i] = Time.unscaledTime;
+    }
+
+    private void ResetBars()
+    {
+        for (int i = 0; i < bars.Length; i++)
+        {
+            litAt[i] = float.NegativeInfinity;
+            bars[i].color = baseColor;
+        }
+    }
+    #endregion
 }

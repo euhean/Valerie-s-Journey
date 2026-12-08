@@ -9,42 +9,6 @@ using UnityEngine.InputSystem.UI;
 /// </summary>
 public static class ComponentHelper
 {
-    #region Weapon Fallback Assignment
-
-    /// <summary>
-    /// Centralized weapon finding logic to eliminate duplication.
-    /// Uses tag-based search first, then scene-wide search.
-    /// </summary>
-    public static Weapon FindWeaponFallback(string debugContext = "")
-    {
-        // Strategy 1: Tag-based (fastest)
-        try
-        {
-            GameObject weaponObj = GameObject.FindGameObjectWithTag("Weapon");
-            if (weaponObj != null)
-            {
-                Weapon w = weaponObj.GetComponent<Weapon>();
-                if (w != null) return w;
-            }
-        }
-        catch (UnityException ex)
-        {
-            DebugHelper.LogWarning($"[{debugContext}] Tag 'Weapon' not defined: {ex.Message}. Falling back to scene search.");
-        }
-
-        // Strategy 2: Scene-wide search
-        Weapon weapon = Object.FindFirstObjectByType<Weapon>();
-        if (weapon != null) return weapon;
-
-        // Strategy 3: Not found
-        if (!string.IsNullOrEmpty(debugContext))
-            DebugHelper.LogWarning($"[{debugContext}] No Weapon found. Create a separate Weapon GameObject in the scene or assign it in Inspector.");
-        
-        return null;
-    }
-
-    #endregion
-
     #region Collider <-> Sprite
 
     /// <summary>
@@ -71,12 +35,6 @@ public static class ComponentHelper
         boxCollider.size   = (Vector2)spriteBounds.size;
         boxCollider.offset = (Vector2)spriteBounds.center;
         boxCollider.isTrigger = forceSolid ? false : originalTriggerState;
-
-        if (spriteRenderer.transform.lossyScale != Vector3.one && DebugHelper.StateLogsEnabled)
-            DebugHelper.LogState(() => $"ComponentHelper: Non-uniform scale {spriteRenderer.transform.lossyScale} — collider matches sprite-local size.");
-
-        if (DebugHelper.StateLogsEnabled)
-            DebugHelper.LogState(() => $"Auto-configured {boxCollider.name}: size={boxCollider.size}, offset={boxCollider.offset}");
     }
 
     #endregion
@@ -111,9 +69,6 @@ public static class ComponentHelper
             rb.freezeRotation   = false;
             rb.collisionDetectionMode = CollisionDetectionMode2D.Continuous; // Prevent wall clipping
         }
-
-        if (DebugHelper.StateLogsEnabled)
-            DebugHelper.LogState(() => $"Configured Rigidbody2D for {rb.name}: type={rb.bodyType}, linearDamping={rb.linearDamping}, angularDamping={rb.angularDamping}");
     }
 
     #endregion
@@ -141,9 +96,6 @@ public static class ComponentHelper
 
         if (SpriteRenderer != null && BoxCollider != null)
             AutoConfigureColliderToSprite(SpriteRenderer, BoxCollider);
-
-        if (DebugHelper.StateLogsEnabled)
-            DebugHelper.LogState(() => $"Auto-configured all components for {entity.name}");
     }
 
     #endregion

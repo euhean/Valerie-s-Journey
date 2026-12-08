@@ -1,147 +1,46 @@
 using System;
 using System.Diagnostics;
-using UnityEngine;
 
 /// <summary>
-/// Lightweight debug helper:
-/// - Calls are compile-stripped outside UNITY_EDITOR/DEVELOPMENT_BUILD (via Conditional).
-/// - Runtime toggles read from DebugConfig (auto-loaded from Resources/DebugConfig).
-/// - Always-available Error logging is not stripped so runtime errors still surface.
+/// Project logging, in three kinds:
+/// - LogManager / LogCombat: one line per meaningful event (a scene wired, a state change,
+///   a combo completed or broken, the streak changing, a kill). Switched on and off by
+///   category in Resources/DebugConfig, and compiled out of release builds.
+/// - LogWarning: something is set up wrong. Always shown in the Editor and development builds.
+/// - LogError / LogException: always shown, release builds included.
+/// Routine events that repeat the same way every second (each beat, each press, each basic hit,
+/// each flash) are deliberately not logged.
 /// </summary>
 public static class DebugHelper
 {
-    private static DebugConfig _config;
+    private static DebugConfig config;
 
-    /// <summary>Explicit assignment (optional).</summary>
-    public static void AssignConfig(DebugConfig cfg) => _config = cfg;
-
-    private static void EnsureConfig()
+    // A missing DebugConfig asset means every category is on.
+    private static DebugConfig Config
     {
-        if (_config != null) return;
-        // Try auto-load from Resources/DebugConfig (optional step)
-        try
+        get
         {
-            _config = Resources.Load<DebugConfig>("DebugConfig");
+            if (config == null) config = UnityEngine.Resources.Load<DebugConfig>("DebugConfig");
+            return config;
         }
-        catch { _config = null; }
-    }
-
-    #region Compile-stripped logs (editor/dev only)
-
-    [Conditional("UNITY_EDITOR"), Conditional("DEVELOPMENT_BUILD")]
-    public static void Log(string message)
-    {
-        EnsureConfig();
-        if (_config == null || _config.enableLogs) UnityEngine.Debug.Log(message);
-    }
-
-    [Conditional("UNITY_EDITOR"), Conditional("DEVELOPMENT_BUILD")]
-    public static void Log(Func<string> messageProvider)
-    {
-        EnsureConfig();
-        if (_config == null || _config.enableLogs) UnityEngine.Debug.Log(messageProvider());
-    }
-
-    [Conditional("UNITY_EDITOR"), Conditional("DEVELOPMENT_BUILD")]
-    public static void LogWarning(string message)
-    {
-        EnsureConfig();
-        if (_config == null || _config.enableLogs) UnityEngine.Debug.LogWarning(message);
-    }
-
-    [Conditional("UNITY_EDITOR"), Conditional("DEVELOPMENT_BUILD")]
-    public static void LogWarning(Func<string> messageProvider)
-    {
-        EnsureConfig();
-        if (_config == null || _config.enableLogs) UnityEngine.Debug.LogWarning(messageProvider());
     }
 
     [Conditional("UNITY_EDITOR"), Conditional("DEVELOPMENT_BUILD")]
     public static void LogManager(string message)
     {
-        EnsureConfig();
-        if (_config == null || _config.enableManagerLogs) UnityEngine.Debug.Log("[Manager] " + message);
-    }
-
-    [Conditional("UNITY_EDITOR"), Conditional("DEVELOPMENT_BUILD")]
-    public static void LogManager(Func<string> provider)
-    {
-        EnsureConfig();
-        if (_config == null || _config.enableManagerLogs) UnityEngine.Debug.Log("[Manager] " + provider());
+        if (Config == null || Config.enableManagerLogs) UnityEngine.Debug.Log("[Manager] " + message);
     }
 
     [Conditional("UNITY_EDITOR"), Conditional("DEVELOPMENT_BUILD")]
     public static void LogCombat(string message)
     {
-        EnsureConfig();
-        if (_config == null || _config.enableCombatLogs) UnityEngine.Debug.Log("[Combat] " + message);
+        if (Config == null || Config.enableCombatLogs) UnityEngine.Debug.Log("[Combat] " + message);
     }
 
     [Conditional("UNITY_EDITOR"), Conditional("DEVELOPMENT_BUILD")]
-    public static void LogCombat(Func<string> provider)
-    {
-        EnsureConfig();
-        if (_config == null || _config.enableCombatLogs) UnityEngine.Debug.Log("[Combat] " + provider());
-    }
+    public static void LogWarning(string message) => UnityEngine.Debug.LogWarning(message);
 
-    [Conditional("UNITY_EDITOR"), Conditional("DEVELOPMENT_BUILD")]
-    public static void LogState(string message)
-    {
-        if (StateLogsEnabled) UnityEngine.Debug.Log("[State] " + message);
-    }
+    public static void LogError(string message) => UnityEngine.Debug.LogError(message);
 
-    [Conditional("UNITY_EDITOR"), Conditional("DEVELOPMENT_BUILD")]
-    public static void LogState(Func<string> provider)
-    {
-        if (StateLogsEnabled) UnityEngine.Debug.Log("[State] " + provider());
-    }
-
-    #endregion
-
-    #region Config Properties
-    /// <summary>Check if state logs are enabled (for conditional logging).</summary>
-    public static bool StateLogsEnabled
-    {
-        get
-        {
-            EnsureConfig();
-            return _config == null || _config.enableStateLogs;
-        }
-    }
-
-    /// <summary>Check if manager logs are enabled. Useful for conditional expensive log operations.</summary>
-    public static bool enableManagerLogs
-    {
-        get
-        {
-            EnsureConfig();
-            return _config == null || _config.enableManagerLogs;
-        }
-    }
-
-    /// <summary>Check if combat logs are enabled. Useful for conditional expensive log operations.</summary>
-    public static bool enableCombatLogs
-    {
-        get
-        {
-            EnsureConfig();
-            return _config == null || _config.enableCombatLogs;
-        }
-    }
-    
-    // Alias for compatibility
-    public static bool enableStateLogs => StateLogsEnabled;
-    #endregion
-
-    #region Always-on errors (not stripped)
-    public static void LogError(string message)
-    {
-        UnityEngine.Debug.LogError(message);
-    }
-
-    public static void LogException(Exception ex)
-    {
-        UnityEngine.Debug.LogException(ex);
-    }
-    #endregion
+    public static void LogException(Exception ex) => UnityEngine.Debug.LogException(ex);
 }
