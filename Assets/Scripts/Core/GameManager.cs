@@ -29,6 +29,7 @@ public class GameManager : MonoBehaviour
     [SerializeField] public InputManager inputManager;
     [SerializeField] public TimeManager timeManager;
     [SerializeField] public LevelManager levelManager;
+    [SerializeField] private UIManager uiManager;
     [SerializeField] private DialogManager dialogManager;
 
     [Header("Feature Toggles")]
@@ -46,7 +47,7 @@ public class GameManager : MonoBehaviour
     public Player MainPlayer { get; private set; }
     public GameState State { get; private set; } = GameState.Menu; // until the first scene is wired
 
-    // Lifecycle calls run in list order: input, time, level, dialog.
+    // Lifecycle calls run in list order: input, time, level, UI, dialog.
     private readonly List<BaseManager> managers = new();
     #endregion
 
@@ -109,12 +110,14 @@ public class GameManager : MonoBehaviour
         inputManager  = FindFirstObjectByType<InputManager>();
         timeManager   = FindFirstObjectByType<TimeManager>();
         levelManager  = FindFirstObjectByType<LevelManager>();
+        uiManager     = FindFirstObjectByType<UIManager>();
         dialogManager = enableDialogManager ? FindFirstObjectByType<DialogManager>() : null;
 
         managers.Clear();
         if (inputManager != null)  managers.Add(inputManager);
         if (timeManager != null)   managers.Add(timeManager);
         if (levelManager != null)  managers.Add(levelManager);
+        if (uiManager != null)     managers.Add(uiManager);
         if (dialogManager != null) managers.Add(dialogManager);
 
         if (timeManager != null && beatConfig != null)
