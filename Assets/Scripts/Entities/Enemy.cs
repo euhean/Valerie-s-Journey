@@ -37,10 +37,8 @@ public class Enemy : Entity
         SetDutyState(DutyState.OnDuty); // Start enemies on patrol duty
     }
 
-    protected override void Start()
+    private void Start()
     {
-        // CRITICAL: Call base.Start() for proper collider configuration
-        base.Start();
         UpdateVisuals(); // in Start: SpriteFlash may not have run its own Awake yet during ours
 
         // A player registered before this enemy existed; later ones arrive via PlayerSpawnedEvent.

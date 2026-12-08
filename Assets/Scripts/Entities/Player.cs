@@ -27,9 +27,8 @@ public class Player : Entity
         attackController = GetComponent<PlayerAttackController>();
     }
 
-    protected override void Start()
+    private void Start()
     {
-        base.Start(); // Auto-fit collider to sprite
         SetDutyState(DutyState.OnDuty);
         UpdateVisuals();
     }
