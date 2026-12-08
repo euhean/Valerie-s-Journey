@@ -53,8 +53,7 @@ public class Player : Entity
         // Damage feedback: flash sprite. Getting hit ends the streak (the damage multiplier)
         // but keeps the combo in progress, so a newer player still lands the strong attack.
         if (IsAlive)
-            AnimationHelper.ShowHitFlash(SpriteRenderer, GameConstants.PLAYER_DAMAGE_FLASH_COLOR,
-                                         GameConstants.PLAYER_DAMAGE_FLASH_DURATION, this);
+            Flash.Flash(GameConstants.PLAYER_DAMAGE_FLASH_COLOR, GameConstants.PLAYER_DAMAGE_FLASH_DURATION);
 
         attackController.ResetStreak("took damage");
     }
@@ -87,8 +86,7 @@ public class Player : Entity
     // Dead = gray, alive = normal color. The sprite stays visible when dead as feedback.
     private void UpdateVisuals()
     {
-        AnimationHelper.CancelFlash(SpriteRenderer); // a running hit flash must not restore the old colour
-        SpriteRenderer.color = IsAlive ? aliveColor : deadColor;
+        Flash.SetBaseColor(IsAlive ? aliveColor : deadColor);
     }
     #endregion
 }
