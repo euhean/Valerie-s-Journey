@@ -46,5 +46,5 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   bpm: 90
   beatConfig: {fileID: 11400000, guid: 926b0846ec8dff6abb2ff39674660279, type: 2}
-  beatSound: {fileID: 0}
+  beatSound: {fileID: 8300000, guid: fe8e190901f270b4bbae557da9598441, type: 3}
   beatVolume: 0.236

@@ -22,6 +22,14 @@ public struct GameStateChangedEvent
     public GameManager.GameState to;
 }
 
+// ---- Player requests from the UI (published by UIManager) ----
+
+/// <summary>Play the level again.</summary>
+public struct RestartRequestedEvent { }
+
+/// <summary>Quit the game.</summary>
+public struct QuitRequestedEvent { }
+
 // ---- Input edges (published by InputManager) ----
 
 /// <summary>The basic-action button went down. dspTime is the audio clock at the press.</summary>

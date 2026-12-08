@@ -34,14 +34,12 @@ public class Enemy : Entity
     {  
         base.Awake();
         gameObject.tag = "Enemy";
-        UpdateVisuals();
         SetDutyState(DutyState.OnDuty); // Start enemies on patrol duty
     }
 
-    protected override void Start()
+    private void Start()
     {
-        // CRITICAL: Call base.Start() for proper collider configuration
-        base.Start();
+        UpdateVisuals(); // in Start: SpriteFlash may not have run its own Awake yet during ours
 
         // A player registered before this enemy existed; later ones arrive via PlayerSpawnedEvent.
         if (playerTarget == null) playerTarget = GameManager.Instance.MainPlayer;
@@ -50,7 +48,6 @@ public class Enemy : Entity
 
     private void OnEnable()
     {
-        ConfigurePhysicsBody();
         EventBus.Instance.Subscribe<PlayerSpawnedEvent>(OnPlayerSpawned);
         EventBus.Instance.Subscribe<DamageApplied>(OnDamageApplied);
     }
@@ -75,9 +72,9 @@ public class Enemy : Entity
         if (e.target != this || !IsAlive) return;
 
         if (e.isStrong)
-            AnimationHelper.ShowStrongHitShake(transform, SpriteRenderer, hitFlashColor, hitFlashDuration, this);
+            Flash.FlashAndShake(hitFlashColor, hitFlashDuration);
         else
-            AnimationHelper.ShowHitFlash(SpriteRenderer, hitFlashColor, hitFlashDuration, this);
+            Flash.Flash(hitFlashColor, hitFlashDuration);
     }
     #endregion
 
@@ -88,7 +85,6 @@ public class Enemy : Entity
         if (CurrentState == EntityState.Dead)
         {
             StopPatrol();
-            ShowDeathLabel();
         }
     }
     #endregion
@@ -96,14 +92,7 @@ public class Enemy : Entity
     #region Visuals
     private void UpdateVisuals()
     {
-        if (SpriteRenderer == null) return;
-        AnimationHelper.CancelFlash(SpriteRenderer); // a running hit flash must not restore the old colour
-        SpriteRenderer.color = (CurrentState == EntityState.Alive) ? aliveColor : deadColor;
-    }
-
-    private void ShowDeathLabel()
-    {
-        AnimationHelper.ShowDeath(transform.position);
+        Flash.SetBaseColor(IsAlive ? aliveColor : deadColor);
     }
     #endregion
 
@@ -166,25 +155,7 @@ public class Enemy : Entity
         playerTarget.TakeDamage(attackDamage);
         DebugHelper.LogCombat($"{gameObject.name} hit {playerTarget.name} for {attackDamage}: {playerTarget.Health}/{playerTarget.MaxHealth} HP");
 
-        AnimationHelper.ShowHitFlash(SpriteRenderer, hitFlashColor, hitFlashDuration, this);
-    }
-
-    /// <summary>
-    /// Configure Rigidbody2D properties when the object becomes active so physics settles after Unity finishes its own initialization.
-    /// </summary>
-    private void ConfigurePhysicsBody()
-    {
-        if (Rigidbody != null)
-        {
-            Rigidbody.bodyType = RigidbodyType2D.Kinematic;
-            Rigidbody.linearVelocity = Vector2.zero;
-            Rigidbody.angularVelocity = 0f;
-            Rigidbody.freezeRotation = true;
-        }
-        else
-        {
-            DebugHelper.LogWarning("Enemy: Missing Rigidbody2D component — cannot disable pushback.");
-        }
+        Flash.Flash(hitFlashColor, hitFlashDuration);
     }
     #endregion
 }

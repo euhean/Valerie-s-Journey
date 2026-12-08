@@ -2,9 +2,10 @@ using UnityEngine;
 
 /// <summary>
 /// Base class for Player, Enemy, and all living entities.
-/// CRITICAL: Manages health, death state, sprite rendering, and collider lifecycle.
+/// Manages health and death state. Its hitbox (BoxCollider2D) is set on the prefab.
 /// Uses duty states to enable/disable entity activity.
 /// </summary>
+[RequireComponent(typeof(SpriteFlash))]
 public abstract class Entity : MonoBehaviour
 {
     #region Types
@@ -32,6 +33,7 @@ public abstract class Entity : MonoBehaviour
     protected SpriteRenderer SpriteRenderer { get; private set; }
     protected BoxCollider2D BoxCollider { get; private set; }
     protected Rigidbody2D Rigidbody { get; private set; }
+    protected SpriteFlash Flash { get; private set; }
     #endregion
 
     #region State queries
@@ -46,20 +48,14 @@ public abstract class Entity : MonoBehaviour
         SpriteRenderer = GetComponent<SpriteRenderer>();
         BoxCollider = GetComponent<BoxCollider2D>();
         Rigidbody = GetComponent<Rigidbody2D>();
+        Flash = GetComponent<SpriteFlash>();
+
+        // RequireComponent only adds SpriteFlash when the entity component is added, so
+        // prefabs made before it existed need it added by hand.
+        if (Flash == null)
+            throw new MissingComponentException($"{name}: add a SpriteFlash component to the prefab.");
 
         Health = maxHealth;
-    }
-
-    /// <summary>
-    /// CRITICAL: Auto-fits collider to sprite bounds after inspector values load.
-    /// Called after Awake, ensuring sprite assignments are ready.
-    /// </summary>
-    protected virtual void Start()
-    {
-        if (SpriteRenderer != null && SpriteRenderer.sprite != null && BoxCollider != null)
-        {
-            ComponentHelper.AutoConfigureColliderToSprite(SpriteRenderer, BoxCollider);
-        }
     }
     #endregion
 

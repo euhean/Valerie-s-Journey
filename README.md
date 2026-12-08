@@ -23,6 +23,7 @@ three planned characters. The full design is in the [Game Design Document](docs/
 - **Movement and aiming**: twin-stick controls. Movement uses acceleration, deceleration, a
   harder brake when reversing, and a dead zone with hysteresis so the stick doesn't jitter.
 - **Enemies**: they chase the player and attack in melee, flash when hit and shake on strong hits.
+  Killing one shows a floating "DEAD" label.
 - **Level**: a four-walled dungeon room built from a tilemap.
 - **Animation**: Vincent walks in four directions, and his attack animation faces where he aims.
 - **Beat HUD**: four bars, one per beat of the bar. Each beat lights its bar once: green if you
@@ -30,7 +31,8 @@ three planned characters. The full design is in the [Game Design Document](docs/
   attack. A slightly early hit lights the coming beat's bar, the beat it counted for.
 - **Game states**: Gameplay, Dialog and Menu. Outside Gameplay the level freezes while input,
   UI and the metronome keep running.
-- **Game over and restart**: dying shows a game-over screen; restart reloads the level.
+- **Game over and restart**: dying shows a game-over screen. Confirm restarts the level and
+  cancel quits.
 - **Dialogue**: speaker, text and portrait read from JSON (built, not yet used in the test level).
 
 ## Controls
@@ -40,7 +42,8 @@ three planned characters. The full design is in the [Game Design Document](docs/
 | Move | Left stick | WASD or arrow keys |
 | Aim | Right stick | — (not yet supported) |
 | Attack | RB | Left click or Enter |
-| Confirm (menus, dialogue) | A | — |
+| Confirm (restart, dialogue) | A | Space |
+| Cancel (quit from game over) | B | Esc |
 
 ## Tech stack
 
@@ -56,12 +59,12 @@ three planned characters. The full design is in the [Game Design Document](docs/
 Assets/
   Scripts/
     Core/          GameManager (bootstrap), EventBus, events, BaseManager
-    Managers/      InputManager, TimeManager (metronome), LevelManager, DialogManager
+    Managers/      InputManager, TimeManager (metronome), LevelManager, UIManager, DialogManager
     Entities/      Entity (health and state), Player, Enemy
-    Gameplay/      Movement, attack controller, weapon, animator, beat HUD, camera
+    Gameplay/      Movement, attack controller, weapon, animator, sprite flash, beat HUD, camera
     Configs/       ScriptableObject definitions and their assets
-    Utilities/     Debug logging, constants, helpers
-  Prefab/          Player, Enemy, walls, camera, HUD and dialogue canvases
+    Utilities/     Debug logging, constants
+  Prefab/          Player, Enemy, managers, walls, camera, HUD, game-over and dialogue canvases
   Scenes/          Test0 (the playable level), plus work-in-progress scenes
   Resources/       Dialogue JSON, portraits, DebugConfig
 docs/              Game design document and code audit
@@ -112,6 +115,10 @@ GitHub Actions runs two workflows:
   controller decides when an attack window opens and closes; the weapon only detects hits. When
   two scripts used to do the same job, they disagreed (a strong attack could be redirected because
   one of them ignored the aim lock).
+- **Set up in prefabs, not code.** Hitboxes, rigidbodies and screens are made in the editor and
+  saved in prefabs. Code doesn't resize a collider at runtime or build UI piece by piece, so what
+  you see in the prefab is what runs. The UI only shows things: the game-over screen sends
+  "restart" or "quit" as events, and `LevelManager` carries them out.
 - **Tuning in assets, not code.** Combat, timing and movement values live in ScriptableObjects so
   they can be changed in the Inspector, even during play, without recompiling.
 
