@@ -8,7 +8,7 @@ Valerie's Journey is a 2D top-down pixel‑art shooter dungeon crawler, emphasiz
 
 ## Technical Specifications
 
-* **Engine:** Unity 6 (6000.1.15f1 — see `ProjectSettings/ProjectVersion.txt`)
+* **Engine:** Unity 6.3 LTS (6000.3.30f1 — see `ProjectSettings/ProjectVersion.txt`)
 * **Programming Language:** C#
 * **Art Style:** Pixel Art (gameplay) + High‑Fidelity Illustrations (narrative)
 * **Input:** Xbox gamepad via Unity **New Input System** (keyboard/mouse support planned)

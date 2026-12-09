@@ -49,7 +49,7 @@ three planned characters. The full design is in the [Game Design Document](docs/
 
 | Part | Technology |
 | --- | --- |
-| Engine | Unity 6 (6000.1.15f1), 2D |
+| Engine | Unity 6.3 LTS (6000.3.30f1), 2D |
 | Language | C# |
 | Input | Unity Input System (actions in `Assets/InputSystem_Actions.inputactions`) |
 | UI | uGUI and TextMesh Pro |
@@ -72,7 +72,8 @@ docs/              Game design document and code audit
 
 ## Getting started
 
-1. Install **Unity 6000.1.15f1** through Unity Hub (other versions may upgrade or break the project).
+1. Install **Unity 6000.3.30f1** (Unity 6.3 LTS) through Unity Hub. A newer 6000.3 patch also works;
+   a different minor version (6000.4 and up) upgrades the project, so use one only on purpose.
 2. Clone the repository and open the folder in Unity Hub. Unity installs the packages listed in
    `Packages/manifest.json` on first open.
 3. Open `Assets/Scenes/Test0.unity` and press Play. A gamepad is recommended.
